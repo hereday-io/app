@@ -18,13 +18,12 @@ import { useStaffRole } from '@/hooks/useStaffRole';
 import { useDeals, useSignups, useStaff } from '@/hooks/crm/useCrm';
 import type { Deal } from '@/lib/crm/types';
 import { dealPath } from '@/lib/crm/links';
-import { EFFECTIVE_STAGES, STAGE_LABELS, type EffectiveStage } from '@/lib/crm/vocab';
+import { EFFECTIVE_STAGES, STAGE_LABELS, fitConcerns } from '@/lib/crm/vocab';
+import { CUSTOMER_STAGES, IN_CONVERSATION, comparePipeline } from '@/lib/crm/pipeline';
 import { cn } from '@/lib/utils';
 
-type View = 'open' | 'mine' | 'due' | 'unclaimed' | 'discovered' | 'customers' | 'inbound' | 'handoffs' | 'fit' | 'closed';
+type View = 'open' | 'mine' | 'due' | 'conversation' | 'unclaimed' | 'discovered' | 'customers' | 'inbound' | 'handoffs' | 'fit' | 'closed';
 
-const CUSTOMER_STAGES: EffectiveStage[] = ['signed_up', 'published', 'paid'];
-const IN_FLIGHT: EffectiveStage[] = ['sent', 'followed_up', 'replied'];
 const ALL = '__all__';
 const POOL = '__pool__';
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -33,6 +32,7 @@ const VIEWS: Array<{ value: View; label: string; admin?: boolean; test: (d: Deal
   { value: 'open', label: 'Open', test: (d) => d.stage !== 'closed' || CUSTOMER_STAGES.includes(d.effective_stage) },
   { value: 'mine', label: 'Mine', test: (d) => d.is_mine },
   { value: 'due', label: 'Follow-ups due', test: (d) => d.is_due },
+  { value: 'conversation', label: 'In conversation', test: (d) => IN_CONVERSATION.includes(d.effective_stage) },
   { value: 'unclaimed', label: 'Unclaimed', test: (d) => d.claim_open && !d.is_dnc && d.stage !== 'closed' },
   {
     value: 'discovered',
@@ -48,8 +48,8 @@ const VIEWS: Array<{ value: View; label: string; admin?: boolean; test: (d: Deal
   {
     value: 'fit',
     label: 'Fit concerns',
-    // Publishing a map isn't a concern any more: those races are tier 2 leads.
-    test: (d) => d.fit_flags.some((f) => f !== 'has_published_map') && d.stage !== 'closed',
+    // Only real reasons to hesitate: "has a map" is tier 2 and "no named contact" shows in Contact.
+    test: (d) => fitConcerns(d.fit_flags).length > 0 && d.stage !== 'closed',
   },
   { value: 'closed', label: 'Closed', test: (d) => d.stage === 'closed' },
 ];
@@ -79,7 +79,7 @@ const AdminCrmInner = () => {
     () => ({
       due: deals.filter((d) => d.is_due && (isAdmin || d.is_mine)).length,
       unclaimed: deals.filter((d) => d.claim_open && !d.is_dnc && d.stage !== 'closed').length,
-      inFlight: deals.filter((d) => IN_FLIGHT.includes(d.effective_stage)).length,
+      inFlight: deals.filter((d) => IN_CONVERSATION.includes(d.effective_stage)).length,
       customers: deals.filter((d) => CUSTOMER_STAGES.includes(d.effective_stage)).length,
     }),
     [deals, isAdmin],
@@ -97,7 +97,7 @@ const AdminCrmInner = () => {
           [d.race_name, d.slug, d.town, d.account_name, d.contact_name, d.contact_email, d.owner_name]
             .filter(Boolean)
             .some((v) => (v as string).toLowerCase().includes(q))),
-    );
+    ).sort(comparePipeline);
   }, [deals, view, stage, owner, search]);
 
   const views = VIEWS.filter((v) => !v.admin || isAdmin);
@@ -175,7 +175,7 @@ const AdminCrmInner = () => {
               {[
                 { icon: AlarmClock, tint: 'bg-rose-500/10 text-rose-600', label: isAdmin ? 'Follow-ups due' : 'Your follow-ups due', value: stats.due, view: 'due' as View },
                 { icon: Hand, tint: 'bg-amber-500/10 text-amber-600', label: 'Up for grabs', value: stats.unclaimed, view: 'unclaimed' as View },
-                { icon: Send, tint: 'bg-primary/10 text-primary', label: 'In conversation', value: stats.inFlight, view: 'open' as View },
+                { icon: Send, tint: 'bg-primary/10 text-primary', label: 'In conversation', value: stats.inFlight, view: 'conversation' as View },
                 { icon: Trophy, tint: 'bg-emerald-500/10 text-emerald-600', label: 'Customers', value: stats.customers, view: 'customers' as View },
               ].map((s) => (
                 <button key={s.label} type="button" className="text-left" onClick={() => setView(s.view)}>
@@ -193,7 +193,7 @@ const AdminCrmInner = () => {
               title="Pipeline"
               hint={
                 isAdmin
-                  ? 'Click a row for the full story. Closed deals stay out of the way unless you pick Closed.'
+                  ? 'Due follow-ups first, then races by date. Click a row for the full story; closed deals stay out of the way unless you pick Closed.'
                   : "You see every race and who has it. Contact details open up on the ones you've claimed."
               }
             >

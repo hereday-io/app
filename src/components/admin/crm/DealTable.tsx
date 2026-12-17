@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom';
 import { Check } from 'lucide-react';
 import { dealPath } from '@/lib/crm/links';
+import { raceCountdown } from '@/lib/crm/pipeline';
+import { CONCERN_SHORT, FIT_FLAG_LABELS, fitConcerns } from '@/lib/crm/vocab';
 import type { Deal } from '@/lib/crm/types';
 import { daysUntil, fmtAgo, fmtShort } from '@/lib/crm/format';
 import { cn } from '@/lib/utils';
@@ -17,6 +19,37 @@ const NextStep = ({ deal }: { deal: Deal }) => {
       <span className="text-muted-foreground font-normal text-[11.5px] ml-1">
         {days === 0 ? 'today' : days < 0 ? `${-days}d late` : `in ${days}d`}
       </span>
+    </span>
+  );
+};
+
+/** Race day is the real deadline: show how close it is, and flag open deals whose race already ran. */
+const Countdown = ({ deal }: { deal: Deal }) => {
+  const c = raceCountdown(deal);
+  if (!c) return null;
+  return (
+    <span
+      className={cn(
+        'ml-1.5',
+        c.tone === 'passed' && 'text-amber-700 font-medium',
+        c.tone === 'soon' && 'text-foreground',
+      )}
+    >
+      · {c.text}
+    </span>
+  );
+};
+
+/** Only the flags worth hesitating over, named; "has a map" and "no named contact" show elsewhere. */
+const Concerns = ({ deal }: { deal: Deal }) => {
+  const concerns = fitConcerns(deal.fit_flags);
+  if (concerns.length === 0) return null;
+  return (
+    <span
+      className="block text-[11px] text-amber-700 mt-0.5 whitespace-nowrap"
+      title={concerns.map((f) => FIT_FLAG_LABELS[f]).join(', ')}
+    >
+      {concerns.map((f) => CONCERN_SHORT[f]).join(' · ')}
     </span>
   );
 };
@@ -81,13 +114,12 @@ const DealTable = ({ deals, onOpen }: DealTableProps) => (
                 {d.race_date && d.date_verified && (
                   <Check className="inline h-3 w-3 ml-0.5 -mt-0.5 text-emerald-600" aria-label="Date verified" />
                 )}
+                <Countdown deal={d} />
               </span>
             </td>
             <td className="py-2.5 pr-3">
               <StageBadge stage={d.effective_stage} outcome={d.outcome} dnc={d.is_dnc} />
-              {d.fit_flags.length > 0 && (
-                <span className="block text-[11px] text-amber-700 mt-0.5">fit concern</span>
-              )}
+              <Concerns deal={d} />
             </td>
             <td className="py-2.5 pr-3">
               <Owner deal={d} />

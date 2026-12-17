@@ -100,10 +100,12 @@ const deals: Deal[] = [
     date_source_url: 'https://runsignup.com/Race/IL/Glenview/PoolRace',
     has_contact_form: true,
     hereday_link: null,
+    fit_flags: ['has_published_map', 'no_named_contact', 'other'],
   }),
   baseDeal({
     id: 'd-3',
     slug: 'paid-race',
+    fit_flags: ['has_published_map', 'no_named_contact'],
     race_name: 'Paid Race',
     effective_stage: 'paid',
     owner_id: 'u-me',
@@ -206,6 +208,42 @@ describe('AdminCrm', () => {
     expect(within(dialog).getByText('Pool Race')).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: /Claim/ })).toBeInTheDocument();
     expect(within(dialog).getByText(/Claim the deal to see them/)).toBeInTheDocument();
+  });
+
+  it('lists due follow-ups first, and the In conversation card shows only deals in conversation', async () => {
+    renderAt('/admin/crm');
+    await screen.findByText('Glenview Gobbler');
+    const names = () => screen.getAllByRole('link').filter((a) => a.getAttribute('href')?.startsWith('/admin/crm/')).map((a) => a.textContent);
+    expect(names()[0]).toBe('Glenview Gobbler');
+    // The stat card, not the filter chip of the same name: the card selects the chip.
+    const [card, chip] = screen.getAllByText('In conversation');
+    fireEvent.click(card.closest('button')!);
+    expect(names()).toEqual(['Glenview Gobbler']);
+    expect(chip).toHaveClass('bg-primary');
+  });
+
+  it("orders a lead's panel by who to reach, and a customer's by what they've done", async () => {
+    const headings = (dialog: HTMLElement) => within(dialog).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    const lead = renderAt('/admin/crm/pool-race');
+    let dialog = await screen.findByRole('dialog');
+    expect(headings(dialog)).toEqual(['Contact', 'Details', 'On Hereday']);
+    expect(within(dialog).getByText(/Nothing yet: no map built/)).toBeInTheDocument();
+    lead.unmount();
+
+    renderAt('/admin/crm/paid-race');
+    dialog = await screen.findByRole('dialog');
+    expect(headings(dialog).slice(0, 3)).toEqual(['On Hereday', 'Contact', 'Details']);
+  });
+
+  it('names only real fit concerns on a row, not flags shown elsewhere', async () => {
+    renderAt('/admin/crm');
+    await screen.findByText('Pool Race');
+    expect(screen.getAllByText('check fit')).toHaveLength(1);
+    expect(screen.getByText('check fit')).toHaveAttribute('title', 'Other concern');
+    // The Fit concerns view agrees: Paid Race's routine flags don't put it there.
+    fireEvent.click(screen.getByRole('button', { name: 'Fit concerns' }));
+    expect(screen.getByText('Pool Race')).toBeInTheDocument();
+    expect(screen.queryByText('Paid Race')).not.toBeInTheDocument();
   });
 
   it('makes each race name a real link to its deal', async () => {

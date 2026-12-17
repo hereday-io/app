@@ -50,6 +50,11 @@ const HeredayStatus = ({ detail }: { detail: DealDetail }) => {
     },
   ];
 
+  // A fresh lead has nothing here yet: one line instead of six empty circles.
+  if (events.length === 0 && steps.every((s) => !s.done)) {
+    return <p className="text-[13px] text-muted-foreground">Nothing yet: no map built, no Hereday account.</p>;
+  }
+
   return (
     <div className="space-y-3">
       <ol className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5">
