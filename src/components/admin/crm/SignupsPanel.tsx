@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EmptyRow, SectionCard } from '@/components/admin/AdminStats';
@@ -7,6 +8,7 @@ import type { Signup, SignupEvent, SignupScope } from '@/lib/crm/types';
 import { fmtShort } from '@/lib/crm/format';
 import { aiAssistantFor } from '@/lib/aiReferrals';
 import { cn } from '@/lib/utils';
+import { dealPath } from '@/lib/crm/links';
 import TriageDialog from './TriageDialog';
 
 const SITE_URL = 'https://hereday.io';
@@ -123,9 +125,9 @@ const SignupsPanel = ({ onOpenDeal }: { onOpenDeal: (slug: string) => void }) =>
                   {s.suggestions.map((m, i) => (
                     <span key={m.deal_id}>
                       {i > 0 && ', '}
-                      <button type="button" className="underline hover:no-underline" onClick={() => onOpenDeal(m.slug)}>
+                      <Link to={dealPath(m.slug)} className="underline hover:no-underline">
                         {m.race_name}
-                      </button>
+                      </Link>
                     </span>
                   ))}
                 </p>

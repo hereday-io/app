@@ -52,6 +52,10 @@ const baseDeal = (over: Partial<Deal>): Deal => ({
   map_type: 'image',
   course_map_url: null,
   hereday_link: 'https://hereday.io/event/glenview-gobbler-5k',
+  race_url: null,
+  results_url: null,
+  date_source_url: null,
+  has_contact_form: false,
   account_id: null,
   account_name: null,
   org_type: null,
@@ -90,6 +94,12 @@ const deals: Deal[] = [
     next_step_at: null,
     map_built: false,
     map_published: false,
+    source: 'discovered',
+    race_url: 'https://runsignup.com/Race/IL/Glenview/PoolRace',
+    results_url: 'https://runsignup.com/Race/Results/1',
+    date_source_url: 'https://runsignup.com/Race/IL/Glenview/PoolRace',
+    has_contact_form: true,
+    hereday_link: null,
   }),
   baseDeal({
     id: 'd-3',
@@ -102,6 +112,9 @@ const deals: Deal[] = [
     can_view_details: true,
     contact_name: 'Dana',
     contact_email: 'dana@example.org',
+    contact_form_url: 'https://paidrace.org/contact',
+    has_contact_form: true,
+    notes: 'Asked about Pro. Thread: https://example.org/thread/1.',
     paid_at: '2026-10-05T12:00:00Z',
     is_due: false,
   }),
@@ -110,7 +123,10 @@ const deals: Deal[] = [
 const detailFor = (deal: Deal): DealDetail => ({
   deal,
   account: null,
-  contact: { id: 'c-1', has_email: true, has_phone: false, do_not_contact: false, dnc_at: null, signed_up_at: null, other_deal_count: 0 },
+  contact: {
+    id: 'c-1', has_email: true, has_phone: false, do_not_contact: false, dnc_at: null, signed_up_at: null, other_deal_count: 0,
+    ...(deal.can_view_details ? { full_name: deal.contact_name ?? null, email: deal.contact_email ?? null, email_source: 'https://example.org' } : {}),
+  },
   events: [],
   timeline: [],
   allowed: {
@@ -190,6 +206,37 @@ describe('AdminCrm', () => {
     expect(within(dialog).getByText('Pool Race')).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: /Claim/ })).toBeInTheDocument();
     expect(within(dialog).getByText(/Claim the deal to see them/)).toBeInTheDocument();
+  });
+
+  it('makes each race name a real link to its deal', async () => {
+    renderAt('/admin/crm');
+    const link = await screen.findByRole('link', { name: 'Pool Race' });
+    expect(link).toHaveAttribute('href', '/admin/crm/pool-race');
+    fireEvent.click(link);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('heading', { name: 'Pool Race' })).toBeInTheDocument();
+  });
+
+  it('puts the researched links at the top of the deal, one per URL', async () => {
+    renderAt('/admin/crm/pool-race');
+    const dialog = await screen.findByRole('dialog');
+    const nav = within(dialog).getByRole('navigation', { name: 'Links for this deal' });
+    const links = within(nav).getAllByRole('link');
+    expect(links.map((a) => a.textContent)).toEqual(['Race page', "Last year's results"]);
+    expect(links[0]).toHaveAttribute('href', 'https://runsignup.com/Race/IL/Glenview/PoolRace');
+    expect(links[0]).toHaveAttribute('target', '_blank');
+    // Masked until claimed, but the rep is told it exists.
+    expect(within(dialog).getByText(/Has an email and a contact form/)).toBeInTheDocument();
+  });
+
+  it('offers a web search when no race page is saved, and links URLs in notes', async () => {
+    renderAt('/admin/crm/paid-race');
+    const dialog = await screen.findByRole('dialog');
+    const nav = within(dialog).getByRole('navigation', { name: 'Links for this deal' });
+    expect(within(nav).getByRole('link', { name: /Contact form/ })).toHaveAttribute('href', 'https://paidrace.org/contact');
+    expect(within(nav).getByRole('link', { name: /Search the web/ }).getAttribute('href')).toMatch(/^https:\/\/www\.google\.com\/search\?q=Paid%20Race/);
+    expect(within(dialog).getByRole('link', { name: 'https://example.org/thread/1' })).toHaveAttribute('href', 'https://example.org/thread/1');
+    expect(within(dialog).getByRole('link', { name: 'dana@example.org' })).toHaveAttribute('href', 'mailto:dana@example.org');
   });
 
   it("starts a sales rep on their own deals and hides admin tools", async () => {

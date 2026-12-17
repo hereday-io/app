@@ -47,6 +47,13 @@ export interface Deal {
   map_type: MapType | null;
   course_map_url: string | null;
   hereday_link: string | null;
+  /** The race's own page: where discovery found it. */
+  race_url: string | null;
+  /** Last year's results, which size the field. */
+  results_url: string | null;
+  /** The page that confirms the race date. */
+  date_source_url: string | null;
+  has_contact_form: boolean;
   account_id: string | null;
   account_name: string | null;
   org_type: OrgType | null;
@@ -73,6 +80,7 @@ export interface Deal {
   contact_name?: string | null;
   contact_email?: string | null;
   contact_phone?: string | null;
+  contact_form_url?: string | null;
   next_step?: string | null;
   objection?: string | null;
   notes?: string | null;
@@ -239,6 +247,11 @@ export interface ImportRow {
   map_type: MapType | null;
   hereday_link: string | null;
   gmail_draft_id: string | null;
+  /** Discovery's links; crm_import fills only blank ones. */
+  race_url?: string | null;
+  contact_form_url?: string | null;
+  results_url?: string | null;
+  date_source_url?: string | null;
   notes: string | null;
   tracker_claims: Array<'published' | 'paid'>;
   raw: Record<string, string>;

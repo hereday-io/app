@@ -2,8 +2,11 @@ import { useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
-/** A labelled value with a copy button. Extracted from AdminTransfers. */
-const CopyRow = ({ label, value }: { label: string; value: string }) => {
+/**
+ * A labelled value with a copy button. Extracted from AdminTransfers.
+ * With `href` (mailto:, tel:) the value is also a link.
+ */
+const CopyRow = ({ label, value, href }: { label: string; value: string; href?: string }) => {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try {
@@ -18,7 +21,15 @@ const CopyRow = ({ label, value }: { label: string; value: string }) => {
     <div className="flex items-start gap-2">
       <div className="min-w-0 flex-1">
         <p className="text-xs text-muted-foreground mb-0.5">{label}</p>
-        <p className="text-sm text-foreground break-words select-all">{value}</p>
+        <p className="text-sm text-foreground break-words select-all">
+          {href ? (
+            <a href={href} className="text-primary underline-offset-2 hover:underline">
+              {value}
+            </a>
+          ) : (
+            value
+          )}
+        </p>
       </div>
       <Button variant="outline" size="sm" onClick={copy} className="gap-1 shrink-0">
         {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}

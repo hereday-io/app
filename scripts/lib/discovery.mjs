@@ -166,12 +166,12 @@ export function toImportRow(c, { discoveredOn }) {
     str(c.why),
     `Found by weekly discovery on ${discoveredOn}.`,
     str(ct.full_name) || str(ct.role) ? `Contact: ${[str(ct.full_name), str(ct.role)].filter(Boolean).join(', ')}.` : null,
-    isUrl(ct.form_url) ? `Contact form: ${ct.form_url.trim()}` : null,
     distances.length ? `Distances: ${distances.join(', ')}.` : null,
-    Number.isFinite(c.est_participants)
-      ? `${c.est_participants} finishers last year${isUrl(c.participants_source) ? ` (${c.participants_source.trim()})` : ''}.`
-      : null,
+    Number.isFinite(c.est_participants) ? `${c.est_participants} finishers last year.` : null,
   ].filter(Boolean).join('\n');
+  // Links are fields the deal panel opens, not note text (20261217120000_crm_deal_links.sql).
+  const url = (v) => (isUrl(v) ? v.trim() : null);
+  const foundVia = Array.isArray(c.found_via) ? c.found_via.map(url).filter(Boolean) : [];
 
   const raw = {
     discovered_on: discoveredOn,
@@ -217,6 +217,10 @@ export function toImportRow(c, { discoveredOn }) {
     map_type: c.map_type ?? null,
     hereday_link: null,
     gmail_draft_id: null,
+    race_url: foundVia[0] ?? null,
+    contact_form_url: url(ct.form_url),
+    results_url: url(c.participants_source),
+    date_source_url: url(c.date_source),
     notes,
     tracker_claims: [],
     raw,

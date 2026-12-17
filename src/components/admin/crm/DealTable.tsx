@@ -1,4 +1,6 @@
+import { Link } from 'react-router-dom';
 import { Check } from 'lucide-react';
+import { dealPath } from '@/lib/crm/links';
 import type { Deal } from '@/lib/crm/types';
 import { daysUntil, fmtAgo, fmtShort } from '@/lib/crm/format';
 import { cn } from '@/lib/utils';
@@ -59,15 +61,21 @@ const DealTable = ({ deals, onOpen }: DealTableProps) => (
         {deals.map((d) => (
           <tr
             key={d.id}
-            onClick={() => onOpen(d.slug)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') onOpen(d.slug);
+            // The whole row opens the deal; the race name is the real link, so
+            // Cmd/Ctrl/middle-click, "Copy link" and keyboard focus all work.
+            onClick={(e) => {
+              if ((e.target as HTMLElement).closest('a')) return;
+              onOpen(d.slug);
             }}
-            tabIndex={0}
-            className="border-b border-border/50 last:border-0 cursor-pointer hover:bg-muted/40 focus:bg-muted/40 focus:outline-none align-top"
+            className="border-b border-border/50 last:border-0 cursor-pointer hover:bg-muted/40 focus-within:bg-muted/40 align-top"
           >
             <td className="py-2.5 pr-3 min-w-[200px]">
-              <span className="font-medium text-foreground">{d.race_name}</span>
+              <Link
+                to={dealPath(d.slug)}
+                className="font-medium text-foreground hover:underline underline-offset-2 focus-visible:outline-none focus-visible:underline"
+              >
+                {d.race_name}
+              </Link>
               <span className="block text-[11.5px] text-muted-foreground">
                 {[d.town, d.race_date ? fmtShort(d.race_date) : null].filter(Boolean).join(' · ') || d.slug}
                 {d.race_date && d.date_verified && (

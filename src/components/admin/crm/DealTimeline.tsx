@@ -6,6 +6,7 @@ import type { TimelineItem } from '@/lib/crm/types';
 import { fmtDateTime } from '@/lib/crm/format';
 import { ACTIVITY_LABELS, OUTCOME_LABELS, STAGE_LABELS, type Outcome, type Stage } from '@/lib/crm/vocab';
 import { cn } from '@/lib/utils';
+import LinkedText from './LinkedText';
 
 const describe = (item: TimelineItem): string | null => {
   const m = item.meta ?? {};
@@ -80,7 +81,7 @@ const DealTimeline = ({ items, canVoid }: DealTimelineProps) => {
             )}
             {item.body && (
               <p className={cn('mt-1 text-[13px] text-muted-foreground whitespace-pre-wrap', voided && 'line-through opacity-60')}>
-                {item.body}
+                <LinkedText text={item.body} />
               </p>
             )}
             {voided && <p className="text-[11.5px] text-muted-foreground mt-0.5">Voided: {item.void_reason}</p>}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ExternalLink, Pencil } from 'lucide-react';
+import { Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -21,6 +21,7 @@ import {
   TIER_LABELS,
   type FitFlag,
 } from '@/lib/crm/vocab';
+import LinkedText from './LinkedText';
 
 const NONE = '__none__';
 
@@ -31,14 +32,15 @@ const Row = ({ label, children }: { label: string; children: React.ReactNode }) 
   </div>
 );
 
-const Link = ({ href }: { href: string | null }) =>
-  href ? (
-    <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:underline break-all">
-      {href.replace(/^https?:\/\//, '')} <ExternalLink className="h-3 w-3 shrink-0" />
-    </a>
-  ) : (
-    <span className="text-muted-foreground">—</span>
-  );
+const URL_RE = /^https?:\/\/\S+$/i;
+
+/** The link fields, in the order the Links strip shows them. contact_form_url is owner/admin only. */
+const LINK_FIELDS = [
+  { key: 'race_url', label: 'Race page', hint: "The race's own page or its registration page." },
+  { key: 'contact_form_url', label: 'Contact form', hint: null },
+  { key: 'results_url', label: "Last year's results", hint: null },
+  { key: 'date_source_url', label: 'Date source', hint: 'The page that confirms the race date.' },
+] as const;
 
 /** Race, map and next-step fields. Saves send updated_at, so two editors can't silently overwrite each other. */
 const DealFieldsSection = ({ detail }: { detail: DealDetail }) => {
@@ -58,6 +60,10 @@ const DealFieldsSection = ({ detail }: { detail: DealDetail }) => {
     course_map_url: deal.course_map_url ?? '',
     map_type: deal.map_type ?? NONE,
     hereday_link: deal.hereday_link ?? '',
+    race_url: deal.race_url ?? '',
+    contact_form_url: deal.contact_form_url ?? '',
+    results_url: deal.results_url ?? '',
+    date_source_url: deal.date_source_url ?? '',
     next_step: deal.next_step ?? '',
     next_step_at: deal.next_step_at ?? '',
     fit_flags: deal.fit_flags,
@@ -70,6 +76,13 @@ const DealFieldsSection = ({ detail }: { detail: DealDetail }) => {
     // initial() reads the latest deal; refresh whenever it changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deal, account, editing]);
+
+  // Mirrors crm_update_deal's check, so a bad paste is caught before Save.
+  const linkErrors: Partial<Record<(typeof LINK_FIELDS)[number]['key'], string>> = {};
+  for (const f of LINK_FIELDS) {
+    const v = form[f.key].trim();
+    if (v && !URL_RE.test(v)) linkErrors[f.key] = 'Paste the full address, starting with https://';
+  }
 
   const text = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setForm((f) => ({ ...f, [key]: e.target.value }));
@@ -89,11 +102,16 @@ const DealFieldsSection = ({ detail }: { detail: DealDetail }) => {
       course_map_url: orNull(form.course_map_url),
       map_type: orNull(form.map_type),
       hereday_link: orNull(form.hereday_link),
+      race_url: orNull(form.race_url),
+      results_url: orNull(form.results_url),
+      date_source_url: orNull(form.date_source_url),
       next_step: orNull(form.next_step),
       next_step_at: orNull(form.next_step_at),
       fit_flags: FIT_FLAGS.filter((f) => form.fit_flags.includes(f)),
       notes: orNull(form.notes),
     };
+    // Only someone who can see the contact form may change it (it's masked otherwise).
+    if (deal.contact_form_url !== undefined) patch.contact_form_url = orNull(form.contact_form_url);
     if (form.account_name.trim() !== (account?.name ?? '')) patch.account_name = form.account_name.trim();
     if ((form.org_type === NONE ? null : form.org_type) !== (account?.org_type ?? null) && (account || patch.account_name)) {
       patch.org_type = orNull(form.org_type);
@@ -144,24 +162,17 @@ const DealFieldsSection = ({ detail }: { detail: DealDetail }) => {
           </Row>
           {account?.org_description && (
             <Row label="About">
-              <span className="text-muted-foreground">{account.org_description}</span>
+              <span className="text-muted-foreground">
+                <LinkedText text={account.org_description} />
+              </span>
             </Row>
           )}
           <Row label="Tier">
             {deal.tier ? `${deal.tier} · ${TIER_LABELS[deal.tier as 1 | 2 | 3] ?? ''}` : '—'}
           </Row>
           <Row label="Channel">{deal.channel ?? '—'}</Row>
-          <Row label="Their map">
-            {deal.map_type ? MAP_TYPE_LABELS[deal.map_type] : '—'}
-            {deal.course_map_url && (
-              <span className="block">
-                <Link href={deal.course_map_url} />
-              </span>
-            )}
-          </Row>
-          <Row label="Hereday link">
-            <Link href={deal.hereday_link} />
-          </Row>
+          {/* Their map's URL, the Hereday map and the Gmail draft are in the Links strip above. */}
+          <Row label="Their map">{deal.map_type ? MAP_TYPE_LABELS[deal.map_type] : '—'}</Row>
           {detail.allowed.view_details && (
             <Row label="Next step">
               {deal.next_step || deal.next_step_at ? (
@@ -177,10 +188,11 @@ const DealFieldsSection = ({ detail }: { detail: DealDetail }) => {
           {deal.fit_flags.length > 0 && (
             <Row label="Fit concerns">{deal.fit_flags.map((f) => FIT_FLAG_LABELS[f]).join(', ')}</Row>
           )}
-          {deal.gmail_draft_id && <Row label="Gmail draft">{deal.gmail_draft_id}</Row>}
         </dl>
         {deal.notes && (
-          <p className="mt-3 text-[13px] text-muted-foreground whitespace-pre-wrap border-t border-border pt-3">{deal.notes}</p>
+          <p className="mt-3 text-[13px] text-muted-foreground whitespace-pre-wrap border-t border-border pt-3">
+            <LinkedText text={deal.notes} />
+          </p>
         )}
         {detail.allowed.edit && (
           <Button variant="outline" size="sm" className="gap-1.5 mt-3" onClick={() => setEditing(true)}>
@@ -291,6 +303,24 @@ const DealFieldsSection = ({ detail }: { detail: DealDetail }) => {
           <Input id="d-link" value={form.hereday_link} onChange={text('hereday_link')} placeholder="https://hereday.io/event/…" />
           <p className="text-[11.5px] text-muted-foreground">Paste the published map's link and it links itself.</p>
         </div>
+        {LINK_FIELDS.filter((f) => f.key !== 'contact_form_url' || deal.contact_form_url !== undefined).map((f) => (
+          <div key={f.key} className="space-y-1.5">
+            <Label htmlFor={`d-${f.key}`}>{f.label}</Label>
+            <Input
+              id={`d-${f.key}`}
+              type="url"
+              value={form[f.key]}
+              onChange={text(f.key)}
+              placeholder="https://…"
+              aria-invalid={!!linkErrors[f.key]}
+            />
+            {linkErrors[f.key] ? (
+              <p className="text-xs text-destructive">{linkErrors[f.key]}</p>
+            ) : (
+              f.hint && <p className="text-[11.5px] text-muted-foreground">{f.hint}</p>
+            )}
+          </div>
+        ))}
         <div className="space-y-1.5">
           <Label htmlFor="d-next">Next step</Label>
           <Input id="d-next" value={form.next_step} onChange={text('next_step')} />
@@ -316,7 +346,11 @@ const DealFieldsSection = ({ detail }: { detail: DealDetail }) => {
         <Textarea id="d-notes" rows={4} value={form.notes} onChange={text('notes')} />
       </div>
       <div className="flex gap-2">
-        <Button size="sm" onClick={save} disabled={!form.race_name.trim() || update.isPending}>
+        <Button
+          size="sm"
+          onClick={save}
+          disabled={!form.race_name.trim() || Object.keys(linkErrors).length > 0 || update.isPending}
+        >
           {update.isPending ? 'Saving…' : 'Save details'}
         </Button>
         <Button size="sm" variant="ghost" onClick={() => setEditing(false)} disabled={update.isPending}>

@@ -17,6 +17,7 @@ import SignupsPanel from '@/components/admin/crm/SignupsPanel';
 import { useStaffRole } from '@/hooks/useStaffRole';
 import { useDeals, useSignups, useStaff } from '@/hooks/crm/useCrm';
 import type { Deal } from '@/lib/crm/types';
+import { dealPath } from '@/lib/crm/links';
 import { EFFECTIVE_STAGES, STAGE_LABELS, type EffectiveStage } from '@/lib/crm/vocab';
 import { cn } from '@/lib/utils';
 
@@ -71,7 +72,7 @@ const AdminCrmInner = () => {
   const { data: staff = [] } = useStaff();
   const { data: untriaged = [] } = useSignups('untriaged', isAdmin);
 
-  const openDeal = (s: string) => navigate(`/admin/crm/${encodeURIComponent(s)}`);
+  const openDeal = (s: string) => navigate(dealPath(s));
   const closeDeal = () => navigate('/admin/crm');
 
   const stats = useMemo(
