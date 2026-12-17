@@ -56,6 +56,8 @@ const baseDeal = (over: Partial<Deal>): Deal => ({
   results_url: null,
   date_source_url: null,
   has_contact_form: false,
+  has_draft: false,
+  draft_play: null,
   account_id: null,
   account_name: null,
   org_type: null,
@@ -101,6 +103,8 @@ const deals: Deal[] = [
     has_contact_form: true,
     hereday_link: null,
     fit_flags: ['has_published_map', 'no_named_contact', 'other'],
+    has_draft: true,
+    draft_play: 'built',
   }),
   baseDeal({
     id: 'd-3',
@@ -119,6 +123,23 @@ const deals: Deal[] = [
     notes: 'Asked about Pro. Thread: https://example.org/thread/1.',
     paid_at: '2026-10-05T12:00:00Z',
     is_due: false,
+  }),
+  baseDeal({
+    id: 'd-4',
+    slug: 'drafted-race',
+    race_name: 'Drafted Race',
+    race_date: '2027-03-20',
+    stage: 'new',
+    effective_stage: 'new',
+    owner_id: 'u-me',
+    owner_name: 'Me',
+    is_mine: true,
+    can_view_details: true,
+    is_due: false,
+    next_step_at: null,
+    has_draft: true,
+    draft_play: 'built',
+    hereday_link: null,
   }),
 ];
 
@@ -156,6 +177,13 @@ vi.mock('@/lib/crm/rpc', async () => {
           return [{ user_id: 'u-kevin', email: 'k@x.io', display_name: 'Kevin', role: 'admin' }];
         case 'crm_list_signups':
           return [{ user_id: 'u-x', email: 'x@y.z', display_name: null, organization_name: null, signed_up_at: '2026-10-01', utm_source: null, first_referrer: null, events: [], suggestions: [] }];
+        case 'crm_get_draft':
+          return {
+            deal_id: args.p_deal_id, play: 'built', subject: 'Made you a course map for Drafted Race',
+            body: 'Hi Lee,\n\n{{opening}}, and I made one:\n\n{{map_link}}\n\n{{rep_name}}\nhereday.io',
+            notes: 'Routes: 5K', written_by: 'kevin', written_at: '2026-12-21T15:00:00Z', updated_by: 'kevin', updated_at: '2026-12-21T15:00:00Z',
+            rep_name: 'Me', opening: 'I work on Hereday, a mapping tool for race directors', map_link: null,
+          };
         case 'crm_get_deal':
           return detailFor(deals.find((d) => d.slug === args.p_slug)!);
         default:
@@ -226,7 +254,7 @@ describe('AdminCrm', () => {
     const headings = (dialog: HTMLElement) => within(dialog).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
     const lead = renderAt('/admin/crm/pool-race');
     let dialog = await screen.findByRole('dialog');
-    expect(headings(dialog)).toEqual(['Contact', 'Details', 'On Hereday']);
+    expect(headings(dialog)).toEqual(['Contact', 'Draft', 'Details', 'On Hereday']);
     expect(within(dialog).getByText(/Nothing yet: no map built/)).toBeInTheDocument();
     lead.unmount();
 
@@ -244,6 +272,34 @@ describe('AdminCrm', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Fit concerns' }));
     expect(screen.getByText('Pool Race')).toBeInTheDocument();
     expect(screen.queryByText('Paid Race')).not.toBeInTheDocument();
+  });
+
+  it('shows a claimed lead its draft filled in, and an unclaimed one only that it exists', async () => {
+    const own = renderAt('/admin/crm/drafted-race');
+    let dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText(/Subject:/)).toBeInTheDocument();
+    expect(within(dialog).getByText('Made you a course map for Drafted Race')).toBeInTheDocument();
+    const body = within(dialog).getByText(/I work on Hereday, a mapping tool for race directors, and I made one/);
+    expect(body.textContent).toContain('[map link: build the map, then Link map]');
+    expect(body.textContent).toMatch(/\nMe\nhereday\.io$/);
+    expect(body.textContent).not.toContain('{{');
+    expect(within(dialog).getByText(/No map linked yet/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('link', { name: /Open Gmail/ })).toHaveAttribute('href', 'https://mail.google.com/mail/?view=cm&fs=1');
+    own.unmount();
+
+    renderAt('/admin/crm/pool-race');
+    dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/built map email is written and waiting. Claim the deal to read it/)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/Subject:/)).not.toBeInTheDocument();
+  });
+
+  it('marks rows with a draft waiting, and filters to them', async () => {
+    renderAt('/admin/crm');
+    await screen.findByText('Drafted Race');
+    expect(screen.getAllByText('draft ready')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Draft ready' }));
+    expect(screen.queryByText('Glenview Gobbler')).not.toBeInTheDocument();
+    expect(screen.getByText('Pool Race')).toBeInTheDocument();
   });
 
   it('makes each race name a real link to its deal', async () => {

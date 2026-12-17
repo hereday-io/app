@@ -54,6 +54,9 @@ export interface Deal {
   /** The page that confirms the race date. */
   date_source_url: string | null;
   has_contact_form: boolean;
+  /** A written outreach email is waiting (read it with crm_get_draft). */
+  has_draft: boolean;
+  draft_play: DraftPlay | null;
   account_id: string | null;
   account_name: string | null;
   org_type: OrgType | null;
@@ -281,4 +284,24 @@ export interface ImportReport {
   mode: ImportMode;
   counts: Partial<Record<ImportRowResult['action'], number>>;
   rows: ImportRowResult[];
+}
+
+export type DraftPlay = 'built' | 'rebuilt' | 'offer';
+
+/** crm_get_draft: owner or admin. Text may hold {{opening}}, {{rep_name}} and {{map_link}}. */
+export interface DealDraft {
+  deal_id: string;
+  play: DraftPlay;
+  subject: string;
+  body: string;
+  /** The rep's build notes: routes, start/finish, what to drop on the map. */
+  notes: string | null;
+  written_by: string | null;
+  written_at: string;
+  updated_by: string | null;
+  updated_at: string;
+  /** The owner's first name and opening line; null while unclaimed. */
+  rep_name: string | null;
+  opening: string | null;
+  map_link: string | null;
 }

@@ -22,6 +22,7 @@ import { CUSTOMER_STAGES } from '@/lib/crm/pipeline';
 import StageBadge from './StageBadge';
 import HeredayStatus from './HeredayStatus';
 import ContactSection from './ContactSection';
+import DraftSection from './DraftSection';
 import DealFieldsSection from './DealFieldsSection';
 import DealTimeline from './DealTimeline';
 import DealLinks from './DealLinks';
@@ -267,6 +268,12 @@ const DealSheet = ({ slug, isAdmin, onClose }: DealSheetProps) => {
             <Section title="Contact">
               <ContactSection detail={detail} />
             </Section>
+
+            {deal.has_draft && !isCustomer && (
+              <Section title="Draft">
+                <DraftSection detail={detail} />
+              </Section>
+            )}
 
             <Section title="Details">
               <DealFieldsSection detail={detail} />
