@@ -19,6 +19,7 @@ import {
   ORG_TYPES,
   ORG_TYPE_LABELS,
   TIER_LABELS,
+  fitConcerns,
   type FitFlag,
 } from '@/lib/crm/vocab';
 import LinkedText from './LinkedText';
@@ -191,8 +192,8 @@ const DealFieldsSection = ({ detail }: { detail: DealDetail }) => {
               )}
             </Row>
           )}
-          {deal.fit_flags.length > 0 && (
-            <Row label="Fit concerns">{deal.fit_flags.map((f) => FIT_FLAG_LABELS[f]).join(', ')}</Row>
+          {fitConcerns(deal.fit_flags).length > 0 && (
+            <Row label="Fit concerns">{fitConcerns(deal.fit_flags).map((f) => FIT_FLAG_LABELS[f]).join(', ')}</Row>
           )}
         </dl>
         {detail.allowed.edit && (

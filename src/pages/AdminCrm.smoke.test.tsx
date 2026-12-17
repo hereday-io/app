@@ -100,10 +100,12 @@ const deals: Deal[] = [
     date_source_url: 'https://runsignup.com/Race/IL/Glenview/PoolRace',
     has_contact_form: true,
     hereday_link: null,
+    fit_flags: ['has_published_map', 'no_named_contact', 'other'],
   }),
   baseDeal({
     id: 'd-3',
     slug: 'paid-race',
+    fit_flags: ['has_published_map', 'no_named_contact'],
     race_name: 'Paid Race',
     effective_stage: 'paid',
     owner_id: 'u-me',
@@ -231,6 +233,17 @@ describe('AdminCrm', () => {
     renderAt('/admin/crm/paid-race');
     dialog = await screen.findByRole('dialog');
     expect(headings(dialog).slice(0, 3)).toEqual(['On Hereday', 'Contact', 'Details']);
+  });
+
+  it('names only real fit concerns on a row, not flags shown elsewhere', async () => {
+    renderAt('/admin/crm');
+    await screen.findByText('Pool Race');
+    expect(screen.getAllByText('check fit')).toHaveLength(1);
+    expect(screen.getByText('check fit')).toHaveAttribute('title', 'Other concern');
+    // The Fit concerns view agrees: Paid Race's routine flags don't put it there.
+    fireEvent.click(screen.getByRole('button', { name: 'Fit concerns' }));
+    expect(screen.getByText('Pool Race')).toBeInTheDocument();
+    expect(screen.queryByText('Paid Race')).not.toBeInTheDocument();
   });
 
   it('makes each race name a real link to its deal', async () => {

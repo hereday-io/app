@@ -18,7 +18,7 @@ import { useStaffRole } from '@/hooks/useStaffRole';
 import { useDeals, useSignups, useStaff } from '@/hooks/crm/useCrm';
 import type { Deal } from '@/lib/crm/types';
 import { dealPath } from '@/lib/crm/links';
-import { EFFECTIVE_STAGES, STAGE_LABELS } from '@/lib/crm/vocab';
+import { EFFECTIVE_STAGES, STAGE_LABELS, fitConcerns } from '@/lib/crm/vocab';
 import { CUSTOMER_STAGES, IN_CONVERSATION, comparePipeline } from '@/lib/crm/pipeline';
 import { cn } from '@/lib/utils';
 
@@ -48,8 +48,8 @@ const VIEWS: Array<{ value: View; label: string; admin?: boolean; test: (d: Deal
   {
     value: 'fit',
     label: 'Fit concerns',
-    // Publishing a map isn't a concern any more: those races are tier 2 leads.
-    test: (d) => d.fit_flags.some((f) => f !== 'has_published_map') && d.stage !== 'closed',
+    // Only real reasons to hesitate: "has a map" is tier 2 and "no named contact" shows in Contact.
+    test: (d) => fitConcerns(d.fit_flags).length > 0 && d.stage !== 'closed',
   },
   { value: 'closed', label: 'Closed', test: (d) => d.stage === 'closed' },
 ];

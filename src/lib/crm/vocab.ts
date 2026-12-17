@@ -155,6 +155,25 @@ export const FIT_FLAG_LABELS: Record<FitFlag, string> = {
   other: 'Other concern',
 };
 
+/**
+ * Flags that are a real reason to hesitate. The other two only restate
+ * something shown elsewhere: has_published_map is set exactly when a deal
+ * is tier 2, and no_named_contact is what the Contact section says. They
+ * stay on the deal (discovery and the edit form use them) but are not
+ * called out as concerns.
+ */
+export const CONCERN_FLAGS: FitFlag[] = ['large_field', 'race_mgmt_company', 'outside_radius', 'other'];
+
+/** Short row labels for the concern flags. */
+export const CONCERN_SHORT: Partial<Record<FitFlag, string>> = {
+  large_field: 'large field',
+  race_mgmt_company: 'mgmt company',
+  outside_radius: 'outside radius',
+  other: 'check fit',
+};
+
+export const fitConcerns = (flags: readonly FitFlag[]): FitFlag[] => CONCERN_FLAGS.filter((f) => flags.includes(f));
+
 export const CHANNELS = ['email', 'phone', 'form'] as const;
 export type Channel = (typeof CHANNELS)[number];
 
