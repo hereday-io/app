@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { useCheckoutReturn } from '@/hooks/useCheckoutReturn';
 import { useStaffRole } from '@/hooks/useStaffRole';
@@ -44,6 +44,7 @@ import DeleteEventDialog from '@/components/DeleteEventDialog';
 import DuplicateEventDialog from '@/components/DuplicateEventDialog';
 import EventAnalyticsSheet from '@/components/EventAnalyticsSheet';
 import { logEvent } from '@/lib/analytics';
+import { rememberReturnTo, takeReturnTo } from '@/lib/returnTo';
 import { errorToast, userFacingError } from '@/lib/userFacingError';
 import { ToastAction } from '@/components/ui/toast';
 import {
@@ -354,6 +355,7 @@ const Dashboard = () => {
   const [statusFilter, setStatusFilter] = useState<'all' | 'live' | 'draft' | 'past'>('all');
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [pdfLoadingEventId, setPdfLoadingEventId] = useState<string | null>(null);
 
   // Cmd/Ctrl-K focuses the dashboard search (same shortcut as Linear/Notion).
@@ -373,9 +375,16 @@ const Dashboard = () => {
 
   useEffect(() => {
     if (!authLoading && !user) {
+      rememberReturnTo(`${window.location.pathname}${window.location.search}`);
       navigate('/login');
     }
     if (!authLoading && user) {
+      // Signed in from an email link: carry on to where it pointed.
+      const returnTo = takeReturnTo();
+      if (returnTo && returnTo !== `${window.location.pathname}${window.location.search}`) {
+        navigate(returnTo, { replace: true });
+        return;
+      }
       logEvent('dashboard_viewed');
     }
   }, [user, authLoading, navigate]);
@@ -561,6 +570,25 @@ const Dashboard = () => {
       setPdfLoadingEventId(null);
     }
   }, [pdfLoadingEventId, displayName, user, toast]);
+
+  // Deep links from lifecycle emails: ?duplicate=<id> opens "Copy for next
+  // year", ?checklist=<id> downloads the race-day checklist. Once, after
+  // the events load; then the param is dropped so a refresh doesn't repeat it.
+  const deepLinkHandled = useRef(false);
+  useEffect(() => {
+    if (loading || deepLinkHandled.current) return;
+    const duplicateId = searchParams.get('duplicate');
+    const checklistId = searchParams.get('checklist');
+    if (!duplicateId && !checklistId) return;
+    deepLinkHandled.current = true;
+    const target = events.find((e) => e.id === (duplicateId ?? checklistId));
+    if (target && duplicateId) setDuplicateEvent(target);
+    else if (target) void handleDownloadChecklist(target);
+    const next = new URLSearchParams(searchParams);
+    next.delete('duplicate');
+    next.delete('checklist');
+    setSearchParams(next, { replace: true });
+  }, [loading, events, searchParams, setSearchParams, handleDownloadChecklist]);
 
   const today = new Date().toISOString().split('T')[0];
   const isPastEvent = (e: Event) => !!e.event_date && e.event_date < today;

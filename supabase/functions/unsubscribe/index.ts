@@ -19,6 +19,9 @@
 //   - Subscriber: update event_subscribers.unsubscribed_at = now()
 //   - Volunteer: append emailUnsubscribedAt to the matching roster entry
 //     inside events.volunteer_roster (JSONB mutation).
+//   - Organizer: set profiles.lifecycle_unsubscribed_at, which stops the
+//     lifecycle emails (lifecycle-emails function). Account and billing
+//     emails are unaffected. Works even if the event was since deleted.
 
 import { getServiceClient } from "../_shared/db.ts";
 import { corsHeaders, json } from "../_shared/http.ts";
@@ -58,6 +61,21 @@ Deno.serve(async (req) => {
   }
 
   const service = getServiceClient();
+
+  if (payload.a === "o") {
+    const { data: updated, error: updateErr } = await service
+      .from("profiles")
+      .update({ lifecycle_unsubscribed_at: new Date().toISOString() } as never)
+      .eq("user_id", payload.i)
+      .is("lifecycle_unsubscribed_at", null)
+      .select("user_id");
+    if (updateErr) {
+      console.error("[unsubscribe] organizer update failed", updateErr);
+      return json({ error: "Unsubscribe failed" }, 500, req);
+    }
+    console.log("[unsubscribe] organizer", updated?.length ? "unsubscribed" : "already unsubscribed or gone", { userId: payload.i });
+    return json({ status: "unsubscribed", audience: "organizer", eventName: null }, 200, req);
+  }
 
   // Look up the event name for the confirmation message
   const { data: eventRow } = await service
