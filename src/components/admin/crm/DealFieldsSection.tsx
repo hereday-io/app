@@ -142,6 +142,12 @@ const DealFieldsSection = ({ detail }: { detail: DealDetail }) => {
   if (!editing) {
     return (
       <div>
+        {/* The notes lead: for a discovered race their first line is the pitch. */}
+        {deal.notes && (
+          <p className="mb-3 pb-3 border-b border-border text-[13px] text-foreground leading-relaxed whitespace-pre-wrap">
+            <LinkedText text={deal.notes} />
+          </p>
+        )}
         <dl>
           <Row label="Race date">
             {fmtDate(deal.race_date)}
@@ -189,11 +195,6 @@ const DealFieldsSection = ({ detail }: { detail: DealDetail }) => {
             <Row label="Fit concerns">{deal.fit_flags.map((f) => FIT_FLAG_LABELS[f]).join(', ')}</Row>
           )}
         </dl>
-        {deal.notes && (
-          <p className="mt-3 text-[13px] text-muted-foreground whitespace-pre-wrap border-t border-border pt-3">
-            <LinkedText text={deal.notes} />
-          </p>
-        )}
         {detail.allowed.edit && (
           <Button variant="outline" size="sm" className="gap-1.5 mt-3" onClick={() => setEditing(true)}>
             <Pencil className="h-3.5 w-3.5" />

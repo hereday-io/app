@@ -208,6 +208,31 @@ describe('AdminCrm', () => {
     expect(within(dialog).getByText(/Claim the deal to see them/)).toBeInTheDocument();
   });
 
+  it('lists due follow-ups first, and the In conversation card shows only deals in conversation', async () => {
+    renderAt('/admin/crm');
+    await screen.findByText('Glenview Gobbler');
+    const names = () => screen.getAllByRole('link').filter((a) => a.getAttribute('href')?.startsWith('/admin/crm/')).map((a) => a.textContent);
+    expect(names()[0]).toBe('Glenview Gobbler');
+    // The stat card, not the filter chip of the same name: the card selects the chip.
+    const [card, chip] = screen.getAllByText('In conversation');
+    fireEvent.click(card.closest('button')!);
+    expect(names()).toEqual(['Glenview Gobbler']);
+    expect(chip).toHaveClass('bg-primary');
+  });
+
+  it("orders a lead's panel by who to reach, and a customer's by what they've done", async () => {
+    const headings = (dialog: HTMLElement) => within(dialog).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    const lead = renderAt('/admin/crm/pool-race');
+    let dialog = await screen.findByRole('dialog');
+    expect(headings(dialog)).toEqual(['Contact', 'Details', 'On Hereday']);
+    expect(within(dialog).getByText(/Nothing yet: no map built/)).toBeInTheDocument();
+    lead.unmount();
+
+    renderAt('/admin/crm/paid-race');
+    dialog = await screen.findByRole('dialog');
+    expect(headings(dialog).slice(0, 3)).toEqual(['On Hereday', 'Contact', 'Details']);
+  });
+
   it('makes each race name a real link to its deal', async () => {
     renderAt('/admin/crm');
     const link = await screen.findByRole('link', { name: 'Pool Race' });

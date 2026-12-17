@@ -18,6 +18,7 @@ import { useCrmAction, useDeal, useStaff } from '@/hooks/crm/useCrm';
 import type { DealDetail } from '@/lib/crm/types';
 import { daysUntil, fmtDate, fmtShort } from '@/lib/crm/format';
 import { ORG_TYPE_LABELS } from '@/lib/crm/vocab';
+import { CUSTOMER_STAGES } from '@/lib/crm/pipeline';
 import StageBadge from './StageBadge';
 import HeredayStatus from './HeredayStatus';
 import ContactSection from './ContactSection';
@@ -133,6 +134,12 @@ const DealSheet = ({ slug, isAdmin, onClose }: DealSheetProps) => {
   const [dialog, setDialog] = useState<null | 'stage' | 'log' | 'dnc' | 'link'>(null);
 
   const deal = detail?.deal;
+  const isCustomer = !!deal && CUSTOMER_STAGES.includes(deal.effective_stage);
+  const onHereday = detail && (
+    <Section title="On Hereday">
+      <HeredayStatus detail={detail} />
+    </Section>
+  );
   // Prefill for /admin/transfers. Passed as router state, not a query
   // string, so the director's email never lands in a URL or history.
   const handoffPrefill = {
@@ -254,9 +261,8 @@ const DealSheet = ({ slug, isAdmin, onClose }: DealSheetProps) => {
               </p>
             )}
 
-            <Section title="On Hereday">
-              <HeredayStatus detail={detail} />
-            </Section>
+            {/* A lead is worked from who to reach and why they fit; a customer from what they've done on Hereday. */}
+            {isCustomer && onHereday}
 
             <Section title="Contact">
               <ContactSection detail={detail} />
@@ -265,6 +271,8 @@ const DealSheet = ({ slug, isAdmin, onClose }: DealSheetProps) => {
             <Section title="Details">
               <DealFieldsSection detail={detail} />
             </Section>
+
+            {!isCustomer && onHereday}
 
             {detail.allowed.view_details && (
               <Section title="Timeline">
