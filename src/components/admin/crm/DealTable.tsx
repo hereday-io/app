@@ -119,6 +119,9 @@ const DealTable = ({ deals, onOpen }: DealTableProps) => (
             </td>
             <td className="py-2.5 pr-3">
               <StageBadge stage={d.effective_stage} outcome={d.outcome} dnc={d.is_dnc} />
+              {d.has_draft && d.stage === 'new' && (
+                <span className="block text-[11px] text-primary mt-0.5 whitespace-nowrap">draft ready</span>
+              )}
               <Concerns deal={d} />
             </td>
             <td className="py-2.5 pr-3">

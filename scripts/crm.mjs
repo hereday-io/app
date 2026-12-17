@@ -20,6 +20,7 @@ import { createInterface } from 'node:readline/promises';
 import { join } from 'node:path';
 import { CLI, CrmCliError, OUTREACH, SITE_URL, connect, makeClient } from './lib/crm-client.mjs';
 import { discoveryWindow, prioritise, screenRace, toImportRow, validateCandidate } from './lib/discovery.mjs';
+import { validateDraft } from './lib/drafts.mjs';
 
 const LOGIN_PORT = 5733;
 const REDIRECT = `http://localhost:${LOGIN_PORT}/callback`;
@@ -586,6 +587,78 @@ const commands = {
     });
   },
 
+  /**
+   * New, contactable leads and whether each has a draft. --pending: only
+   * the ones still waiting for one (what /lead-drafts works through).
+   */
+  async drafts(_, flags) {
+    const c = await connect();
+    const deals = (await listDeals(c)).filter(
+      (d) => d.stage === 'new' && !d.is_dnc && (d.has_email || d.has_contact_form) && (!flags.pending || !d.has_draft),
+    );
+    out(flags, deals, (rows) => {
+      if (!rows.length) return console.log(flags.pending ? '(every new lead has a draft)' : '(none)');
+      for (const d of rows) {
+        console.log(`${pad(d.slug, 44)} ${pad(d.has_draft ? d.draft_play : '—', 8)} tier ${d.tier ?? '?'}  ${pad(d.map_type ?? '', 14)} ${d.race_name}`);
+      }
+    });
+  },
+
+  async draft({ positional }, flags) {
+    const slug = need(positional[0], 'draft <slug>');
+    const c = await connect();
+    const { deal } = await dealBySlug(c, slug);
+    const draft = await c.call('crm_get_draft', { p_deal_id: deal.id });
+    out(flags, draft, (d) => {
+      if (!d) return console.log(`${slug}: no draft.`);
+      console.log(`${slug}  play ${d.play}  by ${d.written_by} ${d.written_at.slice(0, 10)}\nSubject: ${d.subject}\n\n${d.body}`);
+      if (d.notes) console.log(`\n--- notes ---\n${d.notes}`);
+    });
+  },
+
+  /**
+   * Saves drafts from a JSON array of { slug, play, subject, body, notes }.
+   * Dry run unless --apply: checks every row and every deal first.
+   */
+  async 'save-drafts'({ positional }, flags) {
+    const file = need(positional[0], 'save-drafts <drafts.json> [--apply]');
+    const rows = readJsonArray(file);
+    const c = await connect();
+    const bySlug = new Map((await listDeals(c)).map((d) => [d.slug, d]));
+    const results = rows.map((row) => {
+      const errors = validateDraft(row);
+      const deal = bySlug.get(String(row?.slug ?? '').trim());
+      if (row?.slug && !deal) errors.push('no open deal with that slug.');
+      if (deal?.is_dnc) errors.push('do not contact.');
+      if (deal && !deal.can_view_details) errors.push(`owned by ${deal.owner_name}; only they or an admin can draft it.`);
+      return { slug: row?.slug ?? '(no slug)', deal, row, errors, action: deal?.has_draft ? 'replace' : 'create' };
+    });
+    const bad = results.filter((r) => r.errors.length);
+    for (const r of bad) console.log(`✗ ${r.slug}: ${r.errors.join(' ')}`);
+    if (!flags.apply) {
+      for (const r of results.filter((x) => !x.errors.length)) console.log(`  ${r.action.padEnd(7)} ${r.slug} (${r.row.play})`);
+      console.log(`\nDry run: ${results.length - bad.length} ready, ${bad.length} with problems. Add --apply to save the ready ones.`);
+      if (bad.length) process.exitCode = 1;
+      return;
+    }
+    let saved = 0;
+    for (const r of results.filter((x) => !x.errors.length)) {
+      try {
+        await c.call('crm_save_draft', {
+          p_deal_id: r.deal.id,
+          p_draft: { play: r.row.play, subject: r.row.subject, body: r.row.body, notes: r.row.notes ?? null },
+        });
+        saved++;
+        console.log(`✓ ${r.slug} (${r.row.play})`);
+      } catch (e) {
+        bad.push(r);
+        console.log(`✗ ${r.slug}: ${e.message}`);
+      }
+    }
+    console.log(`\n${saved} saved, ${bad.length} not.`);
+    if (bad.length) process.exitCode = 1;
+  },
+
   async 'set-draft'({ positional }, flags) {
     const [slug, draftId] = positional;
     need(slug && draftId, 'set-draft <slug> <gmail draft id> [--thread id] [--mailbox address]');
@@ -648,6 +721,10 @@ const commands = {
   ${CLI} dnc <slug> --reason "…" [--account]
   ${CLI} due [--all]                follow-ups due, and silent ones to close
   ${CLI} funnel | objections
+  ${CLI} drafts [--pending]          new leads and whether each has a written draft
+  ${CLI} draft <slug>              show a deal's draft
+  ${CLI} save-drafts <drafts.json> [--apply]
+                                    store /lead-drafts output on the deals (dry run unless --apply)
   ${CLI} set-draft <slug> <draft id> [--thread id] [--mailbox address]
   ${CLI} export [path]              CSV backup (admin)
 

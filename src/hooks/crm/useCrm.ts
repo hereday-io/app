@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CrmError, NON_RETRYABLE, crmRpc } from '@/lib/crm/rpc';
-import type { Deal, DealDetail, Signup, SignupScope, StaffMember } from '@/lib/crm/types';
+import type { Deal, DealDetail, DealDraft, Signup, SignupScope, StaffMember } from '@/lib/crm/types';
 
 /**
  * React Query hooks for the CRM — the first feature to use the
@@ -16,6 +16,7 @@ export const crmKeys = {
   all: ['crm'] as const,
   deals: (includeClosed: boolean) => ['crm', 'deals', { includeClosed }] as const,
   deal: (slug: string) => ['crm', 'deal', slug] as const,
+  draft: (dealId: string) => ['crm', 'draft', dealId] as const,
   staff: ['crm', 'staff'] as const,
   signups: (scope: SignupScope) => ['crm', 'signups', scope] as const,
 };
@@ -33,6 +34,15 @@ export const useDeal = (slug: string | null) =>
     queryKey: crmKeys.deal(slug ?? ''),
     enabled: !!slug,
     queryFn: () => crmRpc<DealDetail>('crm_get_deal', { p_slug: slug }),
+    retry,
+  });
+
+/** A deal's written outreach email. Owner or admin; under 'crm' so any write refreshes it. */
+export const useDraft = (dealId: string | null, enabled: boolean) =>
+  useQuery<DealDraft | null, CrmError>({
+    queryKey: crmKeys.draft(dealId ?? ''),
+    enabled: !!dealId && enabled,
+    queryFn: () => crmRpc<DealDraft | null>('crm_get_draft', { p_deal_id: dealId }),
     retry,
   });
 
