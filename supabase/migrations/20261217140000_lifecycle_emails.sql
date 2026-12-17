@@ -81,6 +81,7 @@ CREATE INDEX IF NOT EXISTS lifecycle_emails_user_recent
   ON public.lifecycle_emails (user_id, created_at DESC);
 ALTER TABLE public.lifecycle_emails ENABLE ROW LEVEL SECURITY;
 GRANT SELECT, INSERT, UPDATE ON public.lifecycle_emails TO service_role;
+GRANT USAGE, SELECT ON SEQUENCE public.lifecycle_emails_id_seq TO service_role;
 
 -- ── Who gets what today ───────────────────────────────────────────────
 -- One row per organizer at most: their most important email today.
