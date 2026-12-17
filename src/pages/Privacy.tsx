@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { useSeoMeta } from '@/hooks/useSeoMeta';
 
-const LAST_UPDATED = 'April 6, 2026';
+const LAST_UPDATED = 'December 17, 2026';
 
 const Privacy = () => {
   useSeoMeta({
@@ -103,6 +103,10 @@ const Privacy = () => {
             <ul className="list-disc pl-5 space-y-1.5">
               <li>To provide and maintain the Hereday service</li>
               <li>To send event-related emails you opted into</li>
+              <li>
+                To email you about events you're building on Hereday: reminders, tips and the
+                occasional request for feedback. Every one has an unsubscribe link.
+              </li>
               <li>To process payments for Pro upgrades</li>
               <li>To improve the product based on aggregate usage patterns</li>
             </ul>

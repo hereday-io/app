@@ -19,6 +19,7 @@ import {
   countsFor, waypointOffsets,
 } from '@/lib/routeEdit';
 import { logEvent } from '@/lib/analytics';
+import { rememberReturnTo } from '@/lib/returnTo';
 import { isPro } from '@/lib/eventStatus';
 import EditorTopBar from '@/components/editor/EditorTopBar';
 import RouteBuilderToolbar from '@/components/editor/RouteBuilderToolbar';
@@ -333,7 +334,10 @@ const RouteEditor = () => {
   }, [activeRoute?.color]);
 
   useEffect(() => {
-    if (!authLoading && !user) navigate('/login');
+    if (!authLoading && !user) {
+      rememberReturnTo(`${window.location.pathname}${window.location.search}`);
+      navigate('/login');
+    }
   }, [user, authLoading, navigate]);
 
   useEffect(() => {
@@ -2165,6 +2169,7 @@ const RouteEditor = () => {
         onUnlockPro={eventSlug && !eventIsPro ? () => setUpgradeModalTrigger('manual') : undefined}
         isPublishing={isPublishing}
         isPublished={eventStatus === 'published'}
+        openShareOnLoad={searchParams.get('share') === '1'}
         canPublish={canPublish}
         pendingScoutedCount={scoutedPois.length}
         onReviewScouts={() => navigate(`/dashboard/events/${eventId}`)}

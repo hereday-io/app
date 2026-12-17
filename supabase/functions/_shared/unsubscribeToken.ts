@@ -4,9 +4,11 @@
  * Token format:  v1.<payload-b64url>.<signature-b64url>
  *
  * Payload fields (short keys to keep URLs short):
- *   a = audience: 's' (subscriber) | 'v' (volunteer)
- *   e = event_id (UUID string)
- *   i = subscriber_id (stringified bigserial) OR volunteer_id (uuid)
+ *   a = audience: 's' (subscriber) | 'v' (volunteer) | 'o' (organizer:
+ *       Hereday's own lifecycle emails to the person building the event)
+ *   e = event_id (UUID string); for 'o', the event the email was about
+ *   i = subscriber_id (stringified bigserial) OR volunteer_id (uuid) OR,
+ *       for 'o', the organizer's auth user id
  *   x = expires_at (unix seconds) — we use ~365 days; race emails can
  *       legitimately be opened months later
  *
@@ -14,12 +16,12 @@
  * read from env `UNSUBSCRIBE_HMAC_SECRET` and must be at least 32 bytes.
  */
 
-export type UnsubscribeAudience = 's' | 'v';
+export type UnsubscribeAudience = 's' | 'v' | 'o';
 
 export interface UnsubscribePayload {
   a: UnsubscribeAudience;
   e: string; // event_id
-  i: string; // subscriber id (as string) or volunteer entry id
+  i: string; // subscriber id (as string), volunteer entry id, or organizer user id
   x: number; // expires_at unix seconds
 }
 
@@ -89,7 +91,7 @@ export async function verifyUnsubscribeToken(token: string): Promise<Unsubscribe
     const payloadStr = new TextDecoder().decode(b64urlDecodeToBytes(payloadB64));
     const payload = JSON.parse(payloadStr) as UnsubscribePayload;
     if (payload.x && payload.x < Math.floor(Date.now() / 1000)) return null;
-    if (payload.a !== 's' && payload.a !== 'v') return null;
+    if (payload.a !== 's' && payload.a !== 'v' && payload.a !== 'o') return null;
     if (!payload.e || !payload.i) return null;
     return payload;
   } catch {

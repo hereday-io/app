@@ -60,6 +60,9 @@ interface EditorTopBarProps {
    *  "Retrying in Ns…" so the user sees the recovery happening instead
    *  of thinking the app has given up. */
   retryCountdown?: number | null;
+  /** Open the Share popover once the event shows as published
+   *  (?share=1, the link in the "your map is live" email). */
+  openShareOnLoad?: boolean;
 }
 
 const EditorTopBar = ({
@@ -94,6 +97,7 @@ const EditorTopBar = ({
   saveState = 'idle',
   lastSavedAt,
   retryCountdown,
+  openShareOnLoad = false,
 }: EditorTopBarProps) => {
   // Force-show text labels on toolbar buttons for the first 3 editor
   // sessions so new users discover Tour, Scout, Undo, etc. After 3
@@ -112,6 +116,13 @@ const EditorTopBar = ({
   const [copied, setCopied] = useState(false);
   const sharePopoverRef = useRef<HTMLDivElement>(null);
   const livePopoverRef = useRef<HTMLDivElement>(null);
+
+  const sharedOnLoad = useRef(false);
+  useEffect(() => {
+    if (!openShareOnLoad || sharedOnLoad.current || !isPublished || !publicUrl) return;
+    sharedOnLoad.current = true;
+    setSharePopoverOpen(true);
+  }, [openShareOnLoad, isPublished, publicUrl]);
 
   useEffect(() => {
     if (!sharePopoverOpen && !livePopoverOpen) return;

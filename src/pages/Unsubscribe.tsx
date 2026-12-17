@@ -5,7 +5,7 @@ import { supabase } from '@/integrations/supabase/client';
 
 type State =
   | { kind: 'loading' }
-  | { kind: 'success'; eventName: string; audience: 'subscriber' | 'volunteer' }
+  | { kind: 'success'; eventName: string; audience: 'subscriber' | 'volunteer' | 'organizer' }
   | { kind: 'error'; message: string };
 
 const Unsubscribe = () => {
@@ -40,13 +40,13 @@ const Unsubscribe = () => {
         }
 
         const { audience, eventName } = body as {
-          audience?: 'subscriber' | 'volunteer';
-          eventName?: string;
+          audience?: 'subscriber' | 'volunteer' | 'organizer';
+          eventName?: string | null;
         };
         setState({
           kind: 'success',
           eventName: eventName ?? 'this event',
-          audience: audience === 'volunteer' ? 'volunteer' : 'subscriber',
+          audience: audience === 'volunteer' || audience === 'organizer' ? audience : 'subscriber',
         });
       } catch {
         if (cancelled) return;
@@ -78,13 +78,28 @@ const Unsubscribe = () => {
                 <Check className="h-6 w-6 text-emerald-600 dark:text-emerald-400" />
               </div>
               <h1 className="text-xl font-display font-semibold mb-2">You're unsubscribed</h1>
-              <p className="text-sm text-muted-foreground mb-4">
-                We'll no longer email you about <strong>{state.eventName}</strong>.
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Changed your mind? Reach out to the organizer directly — their email is in the
-                last message you received from this event.
-              </p>
+              {state.audience === 'organizer' ? (
+                <>
+                  <p className="text-sm text-muted-foreground mb-4">
+                    You won't get any more reminders or tips from Hereday. Receipts and
+                    sign-in emails still come through.
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Changed your mind? Email{' '}
+                    <a href="mailto:hello@hereday.io" className="underline">hello@hereday.io</a>.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="text-sm text-muted-foreground mb-4">
+                    We'll no longer email you about <strong>{state.eventName}</strong>.
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Changed your mind? Reach out to the organizer directly — their email is in the
+                    last message you received from this event.
+                  </p>
+                </>
+              )}
             </>
           )}
 

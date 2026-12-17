@@ -19,6 +19,7 @@ const TABS: Array<{ to: string; label: string; end?: boolean; roles: StaffRole[]
   { to: '/admin/crm', label: 'CRM', roles: ['admin', 'sales'] },
   { to: '/admin/comps', label: 'Comps', roles: ['admin'] },
   { to: '/admin/transfers', label: 'Transfers', roles: ['admin'] },
+  { to: '/admin/emails', label: 'Emails', roles: ['admin'] },
 ];
 
 const AdminHeader = () => {

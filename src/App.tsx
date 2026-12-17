@@ -6,6 +6,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/hooks/useAuth";
 import AppErrorBoundary from "@/components/AppErrorBoundary";
+import LifecycleClickTracker from "@/components/LifecycleClickTracker";
 
 // ─── Eager: the pre-login marketing surface ──────────────────────────
 // These are the routes we prerender to static HTML at build time, so
@@ -43,6 +44,7 @@ const AdminOverview = lazy(() => import("./pages/AdminOverview.tsx"));
 const AdminComps = lazy(() => import("./pages/AdminComps.tsx"));
 const AdminTransfers = lazy(() => import("./pages/AdminTransfers.tsx"));
 const AdminCrm = lazy(() => import("./pages/AdminCrm.tsx"));
+const AdminEmails = lazy(() => import("./pages/AdminEmails.tsx"));
 
 const queryClient = new QueryClient();
 
@@ -63,6 +65,7 @@ const App = () => (
         <TooltipProvider>
           <Toaster />
           <Sonner />
+          <LifecycleClickTracker />
           <Suspense fallback={<RouteFallback />}>
             <Routes>
               <Route path="/" element={<Index />} />
@@ -83,6 +86,7 @@ const App = () => (
               <Route path="/admin" element={<AdminOverview />} />
               <Route path="/admin/comps" element={<AdminComps />} />
               <Route path="/admin/transfers" element={<AdminTransfers />} />
+              <Route path="/admin/emails" element={<AdminEmails />} />
               <Route path="/admin/crm" element={<AdminCrm />} />
               <Route path="/admin/crm/:slug" element={<AdminCrm />} />
               <Route path="/getting-started" element={<GettingStarted />} />
