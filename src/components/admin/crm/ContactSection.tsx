@@ -9,11 +9,15 @@ import { useToast } from '@/hooks/use-toast';
 import { useCrmAction } from '@/hooks/crm/useCrm';
 import type { DealDetail } from '@/lib/crm/types';
 import { fmtDate } from '@/lib/crm/format';
+import LinkedText from './LinkedText';
 
 const URL_RE = /^https?:\/\/\S+$/i;
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const OTHER_SOURCES = ['hereday_signup', 'inbound_email', 'inbound_call'];
 const validSource = (s: string) => URL_RE.test(s.trim()) || OTHER_SOURCES.includes(s.trim());
+
+const listJoin = (items: string[]) =>
+  items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 
 const SOURCE_HINT = 'The page where you saw it, or inbound_email / inbound_call if they gave it to you.';
 
@@ -92,8 +96,14 @@ const ContactSection = ({ detail }: { detail: DealDetail }) => {
   if (!detail.allowed.view_details) {
     return (
       <p className="text-[13px] text-muted-foreground">
-        {detail.deal.has_email || detail.deal.has_phone
-          ? `Has ${[detail.deal.has_email && 'an email', detail.deal.has_phone && 'a phone number'].filter(Boolean).join(' and ')}. `
+        {detail.deal.has_email || detail.deal.has_phone || detail.deal.has_contact_form
+          ? `Has ${listJoin(
+              [
+                detail.deal.has_email && 'an email',
+                detail.deal.has_phone && 'a phone number',
+                detail.deal.has_contact_form && 'a contact form',
+              ].filter((x): x is string => !!x),
+            )}. `
           : 'No contact details yet. '}
         Claim the deal to see them.
       </p>
@@ -101,10 +111,21 @@ const ContactSection = ({ detail }: { detail: DealDetail }) => {
   }
 
   if (!editing) {
+    const form = detail.deal.contact_form_url;
     return (
       <div className="space-y-3">
         {!c || (!c.full_name && !c.email && !c.phone) ? (
-          <p className="text-[13px] text-muted-foreground">No contact yet.</p>
+          form ? (
+            <p className="text-[13px] text-foreground">
+              No named contact. Reach them through the{' '}
+              <a href={form} target="_blank" rel="noopener noreferrer" className="text-primary font-medium underline-offset-2 hover:underline inline-flex items-center gap-1">
+                contact form <ExternalLink className="h-3 w-3" />
+              </a>
+              .
+            </p>
+          ) : (
+            <p className="text-[13px] text-muted-foreground">No contact yet.</p>
+          )
         ) : (
           <>
             {(c.full_name || c.role_title) && (
@@ -115,13 +136,13 @@ const ContactSection = ({ detail }: { detail: DealDetail }) => {
             )}
             {c.email && (
               <div>
-                <CopyRow label="Email" value={c.email} />
+                <CopyRow label="Email" value={c.email} href={`mailto:${c.email}`} />
                 <Source value={c.email_source} />
               </div>
             )}
             {c.phone && (
               <div>
-                <CopyRow label="Phone" value={c.phone} />
+                <CopyRow label="Phone" value={c.phone} href={`tel:${c.phone.replace(/[^\d+]/g, '')}`} />
                 <Source value={c.phone_source} />
               </div>
             )}
@@ -131,7 +152,11 @@ const ContactSection = ({ detail }: { detail: DealDetail }) => {
             {c.other_deal_count > 0 && (
               <p className="text-[12.5px] text-muted-foreground">Also the contact on {c.other_deal_count} other deal(s).</p>
             )}
-            {c.notes && <p className="text-[13px] text-muted-foreground whitespace-pre-wrap">{c.notes}</p>}
+            {c.notes && (
+              <p className="text-[13px] text-muted-foreground whitespace-pre-wrap">
+                <LinkedText text={c.notes} />
+              </p>
+            )}
           </>
         )}
         {detail.allowed.edit && !c?.do_not_contact && (

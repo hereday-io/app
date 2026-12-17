@@ -23,6 +23,7 @@ import HeredayStatus from './HeredayStatus';
 import ContactSection from './ContactSection';
 import DealFieldsSection from './DealFieldsSection';
 import DealTimeline from './DealTimeline';
+import DealLinks from './DealLinks';
 import StageDialog from './StageDialog';
 import LogActivityDialog from './LogActivityDialog';
 import DncDialog from './DncDialog';
@@ -180,6 +181,8 @@ const DealSheet = ({ slug, isAdmin, onClose }: DealSheetProps) => {
                 <span className="block font-mono text-[11.5px] mt-0.5">{deal.slug}</span>
               </SheetDescription>
             </SheetHeader>
+
+            <DealLinks detail={detail} />
 
             {deal.is_dnc && (
               <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[13px] text-rose-800 flex gap-2">

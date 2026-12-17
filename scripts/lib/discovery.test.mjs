@@ -93,6 +93,11 @@ test('import row lands unclaimed at New, with the research kept', () => {
   assert.equal(row.raw.found_via, 'https://runsignup.com/Race/IL/Woodstock/ReindeerRun');
   assert.equal(row.raw.est_participants, '350');
   assert.match(row.notes, /350 finishers last year/);
+  assert.equal(row.race_url, 'https://runsignup.com/Race/IL/Woodstock/ReindeerRun');
+  assert.equal(row.results_url, good().participants_source);
+  assert.equal(row.date_source_url, good().date_source);
+  assert.equal(row.contact_form_url, null);
+  assert.doesNotMatch(row.notes, /https?:\/\//, 'links are fields, not note text');
   for (const v of Object.values(row.raw)) assert.equal(typeof v, 'string');
 
   const phoneOnly = toImportRow({ ...good(), contact: { phone: '815-555-0142', phone_source: 'https://x.org' } }, { discoveredOn: '2026-10-19' });
@@ -103,7 +108,8 @@ test('import row lands unclaimed at New, with the research kept', () => {
   assert.deepEqual(validateCandidate(formOnly, { window }), []);
   const formRow = toImportRow(formOnly, { discoveredOn: '2026-10-19' });
   assert.equal(formRow.channel, 'form');
-  assert.ok(formRow.notes.includes('Contact form: https://race.org/contact'));
+  assert.equal(formRow.contact_form_url, 'https://race.org/contact');
+  assert.ok(!formRow.notes.includes('Contact form:'), 'the form is a field, not a note line');
 });
 
 test('a race that publishes a map is a valid tier 2 lead', () => {
