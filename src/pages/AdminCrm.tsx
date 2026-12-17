@@ -22,7 +22,7 @@ import { EFFECTIVE_STAGES, STAGE_LABELS, fitConcerns } from '@/lib/crm/vocab';
 import { CUSTOMER_STAGES, IN_CONVERSATION, comparePipeline } from '@/lib/crm/pipeline';
 import { cn } from '@/lib/utils';
 
-type View = 'open' | 'mine' | 'due' | 'conversation' | 'unclaimed' | 'discovered' | 'customers' | 'inbound' | 'handoffs' | 'fit' | 'closed';
+type View = 'open' | 'mine' | 'due' | 'conversation' | 'drafted' | 'unclaimed' | 'discovered' | 'customers' | 'inbound' | 'handoffs' | 'fit' | 'closed';
 
 const ALL = '__all__';
 const POOL = '__pool__';
@@ -33,6 +33,7 @@ const VIEWS: Array<{ value: View; label: string; admin?: boolean; test: (d: Deal
   { value: 'mine', label: 'Mine', test: (d) => d.is_mine },
   { value: 'due', label: 'Follow-ups due', test: (d) => d.is_due },
   { value: 'conversation', label: 'In conversation', test: (d) => IN_CONVERSATION.includes(d.effective_stage) },
+  { value: 'drafted', label: 'Draft ready', test: (d) => d.has_draft && d.stage === 'new' && !d.is_dnc },
   { value: 'unclaimed', label: 'Unclaimed', test: (d) => d.claim_open && !d.is_dnc && d.stage !== 'closed' },
   {
     value: 'discovered',

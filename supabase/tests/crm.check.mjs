@@ -56,7 +56,13 @@ console.log('\nLockdown');
   ok(rows[0].n === 0, 'no table grants to anon/authenticated on crm_*', rows[0]);
   const { rows: rls } = await db.query(
     `SELECT relname, relrowsecurity FROM pg_class WHERE relname LIKE 'crm\\_%' AND relkind = 'r'`);
-  ok(rls.length === 5 && rls.every((r) => r.relrowsecurity), 'RLS on every crm_ table', rls);
+  // Every crm_ table, including ones later migrations add (crm_drafts).
+  const expected = ['crm_accounts', 'crm_activities', 'crm_contacts', 'crm_deals', 'crm_drafts', 'crm_event_links'];
+  ok(
+    rls.map((r) => r.relname).sort().join() === expected.join() && rls.every((r) => r.relrowsecurity),
+    'RLS on every crm_ table',
+    rls,
+  );
   const { rows: fns } = await db.query(
     `SELECT p.proname, p.prosecdef, p.proconfig FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
       WHERE n.nspname = 'public' AND p.proname LIKE 'crm\\_%'`);
