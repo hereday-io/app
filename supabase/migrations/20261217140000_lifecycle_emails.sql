@@ -83,6 +83,13 @@ ALTER TABLE public.lifecycle_emails ENABLE ROW LEVEL SECURITY;
 GRANT SELECT, INSERT, UPDATE ON public.lifecycle_emails TO service_role;
 GRANT USAGE, SELECT ON SEQUENCE public.lifecycle_emails_id_seq TO service_role;
 
+-- Service role only. Prod still applies Supabase's old default grants to
+-- new tables, so take them back explicitly (RLS with no policies already
+-- hides every row; this removes the commands too).
+REVOKE ALL ON public.lifecycle_email_settings, public.lifecycle_email_suppressions,
+              public.lifecycle_emails FROM anon, authenticated;
+REVOKE ALL ON SEQUENCE public.lifecycle_emails_id_seq FROM anon, authenticated;
+
 -- ── Who gets what today ───────────────────────────────────────────────
 -- One row per organizer at most: their most important email today.
 -- p_simulate = true counts earlier dry_run rows as sent, so a dry run
