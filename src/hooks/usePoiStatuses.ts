@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import type { PoiStatus } from '@/types/mapEditor';
@@ -14,8 +14,13 @@ import type { PoiStatus } from '@/types/mapEditor';
  *      poi_statuses filtered by event_id, merging into state as
  *      deltas arrive.
  *
- * Returns a Map keyed by poi_id. Consumers look up their POI's status
- * and update marker overlays / popover copy accordingly.
+ * Returns `statuses`, a Map keyed by poi_id. Consumers look up their
+ * POI's status and update marker overlays / popover copy accordingly.
+ *
+ * If the SELECT fails, `loadError` holds the raw error until a `retry`
+ * succeeds. Realtime rows still arrive meanwhile, so `statuses` can be
+ * partly filled while `loadError` is set. The public map ignores it
+ * (unknown = open); the Ops Center must show it.
  *
  * Pattern mirrors useTrackingSubscription — same channel + cleanup
  * lifecycle, different subscription source (postgres_changes vs.
@@ -23,34 +28,56 @@ import type { PoiStatus } from '@/types/mapEditor';
  */
 export function usePoiStatuses(eventId: string | null, enabled: boolean = true) {
   const [statuses, setStatuses] = useState<Map<string, PoiStatus>>(new Map());
+  const [loadError, setLoadError] = useState<unknown>(null);
   const channelRef = useRef<RealtimeChannel | null>(null);
+  const loadRef = useRef<() => Promise<void>>(() => Promise.resolve());
 
   useEffect(() => {
+    setLoadError(null);
     if (!eventId || !enabled) {
       setStatuses(new Map());
       return;
     }
 
     let cancelled = false;
+    // Markers changed by realtime while a SELECT is in flight. The SELECT
+    // may have read them before the change, so realtime wins for these and
+    // the SELECT wins for the rest. Arrival order decides, not updated_at:
+    // organizer overrides stamp that from the browser's clock.
+    const changedDuringLoad = new Set<string>();
 
     // 1. Hydrate initial state. Anon RLS allows SELECT on poi_statuses
     // so this works from the public map without auth.
-    (async () => {
+    const load = async () => {
+      changedDuringLoad.clear();
       const { data, error } = await supabase
         .from('poi_statuses')
         .select('*')
         .eq('event_id', eventId);
       if (cancelled) return;
       if (error) {
-        console.warn('[usePoiStatuses] initial fetch failed', error);
+        console.warn('[usePoiStatuses] fetch failed', error);
+        setLoadError(error);
         return;
       }
-      const next = new Map<string, PoiStatus>();
-      for (const row of (data ?? []) as PoiStatus[]) {
-        next.set(row.poi_id, row);
-      }
-      setStatuses(next);
-    })();
+      const rows = (data ?? []) as PoiStatus[];
+      const keep = new Set(changedDuringLoad);
+      setStatuses((prev) => {
+        const next = new Map(rows.map((row) => [row.poi_id, row]));
+        for (const id of keep) {
+          const live = prev.get(id);
+          if (live) next.set(id, live);
+          else next.delete(id); // deleted while we were loading
+        }
+        return next;
+      });
+      setLoadError(null);
+    };
+    // A retry while one is already running joins it, so the set above only
+    // ever belongs to one load.
+    let inFlight: Promise<void> | null = null;
+    loadRef.current = () => (inFlight ??= load().finally(() => { inFlight = null; }));
+    void loadRef.current();
 
     // 2. Subscribe to realtime changes.
     const channel = supabase
@@ -70,6 +97,8 @@ export function usePoiStatuses(eventId: string | null, enabled: boolean = true) 
           new: PoiStatus | null;
           old: PoiStatus | null;
         }) => {
+          const changedId = (payload.eventType === 'DELETE' ? payload.old : payload.new)?.poi_id;
+          if (changedId) changedDuringLoad.add(changedId);
           setStatuses((prev) => {
             const next = new Map(prev);
             if (payload.eventType === 'DELETE') {
@@ -88,6 +117,7 @@ export function usePoiStatuses(eventId: string | null, enabled: boolean = true) 
 
     return () => {
       cancelled = true;
+      loadRef.current = () => Promise.resolve();
       if (channelRef.current) {
         supabase.removeChannel(channelRef.current);
         channelRef.current = null;
@@ -95,5 +125,7 @@ export function usePoiStatuses(eventId: string | null, enabled: boolean = true) 
     };
   }, [eventId, enabled]);
 
-  return statuses;
+  const retry = useCallback(() => loadRef.current(), []);
+
+  return { statuses, loadError, retry };
 }
