@@ -23,6 +23,7 @@
 import { authenticate, clearActivePromo, corsHeaders, ensureStripeCustomer, getStripe, getServiceClient, json } from "../_shared/billing.ts";
 import { handler } from "../_shared/http.ts";
 import { reportError } from "../_shared/report.ts";
+import { buildSessionParams } from "./session.ts";
 
 const PRICE_ID = Deno.env.get("STRIPE_PRICE_ID"); // $49 one-time price
 
@@ -53,6 +54,7 @@ Deno.serve(handler("create-checkout", async (req) => {
   if (typeof body.returnUrl !== "string" || !/^https?:\/\//.test(body.returnUrl)) {
     return json({ error: "returnUrl must be an absolute http(s) url" }, 400, req);
   }
+  const returnUrl = body.returnUrl;
 
   const service = getServiceClient();
   const { data: event, error: eventErr } = await service
@@ -104,27 +106,16 @@ Deno.serve(handler("create-checkout", async (req) => {
     await clearActivePromo(auth.userId);
   }
 
-  // Append status params with & or ? depending on whether returnUrl
-  // already has a query string (e.g. /editor?id=<id>).
-  const sep = body.returnUrl.includes("?") ? "&" : "?";
   const createSession = (promoId: string | null) =>
-    stripe.checkout.sessions.create({
-      mode: "payment",
-      customer: customerId,
-      line_items: [{ price: PRICE_ID, quantity: 1 }],
-      success_url: `${body.returnUrl}${sep}paid=1&event=${encodeURIComponent(event.id)}`,
-      cancel_url: `${body.returnUrl}${sep}canceled=1&event=${encodeURIComponent(event.id)}`,
-      // Let them type a code at checkout when none is pre-applied.
-      // Stripe allows one or the other, not both.
-      allow_promotion_codes: !promoId,
-      ...(promoId ? { discounts: [{ promotion_code: promoId }] } : {}),
-      metadata: {
-        hereday_event_id: event.id,
-        hereday_user_id: auth.userId,
-        ...(promoId && auth.profile.active_promo_code ? { hereday_promo_code: auth.profile.active_promo_code } : {}),
-        ...(promoId ? { hereday_promotion_code_id: promoId } : {}),
-      },
-    });
+    stripe.checkout.sessions.create(buildSessionParams({
+      customerId,
+      priceId: PRICE_ID,
+      eventId: event.id,
+      userId: auth.userId,
+      returnUrl,
+      promotionCodeId: promoId,
+      promoCode: auth.profile.active_promo_code,
+    }));
 
   let session: Awaited<ReturnType<typeof createSession>>;
   try {
@@ -132,6 +123,16 @@ Deno.serve(handler("create-checkout", async (req) => {
   } catch (err) {
     if (!promotionCodeId || !isInvalidRequest(err)) throw err;
     console.warn(`[create-checkout] promotion code ${promotionCodeId} refused by Stripe; clearing it`, (err as Error).message);
+    // The customer was promised a discount and now sees full price.
+    // Usually the code expired or was used up since they saved it, but a
+    // mistake in our own request looks the same from here, so report it.
+    reportError("create-checkout", err, {
+      severity: "error",
+      stage: "promo_refused",
+      hereday_event_id: event.id,
+      stripe_promotion_code_id: promotionCodeId,
+      userId: auth.userId,
+    });
     await clearActivePromo(auth.userId);
     promotionCodeId = null;
     session = await createSession(null);
