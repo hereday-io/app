@@ -208,6 +208,26 @@ describe('Dashboard', () => {
 });
 
 describe('Billing', () => {
+  it('never claims a $49 charge or a pending receipt for a comped event', async () => {
+    respond = ({ table }) => table === 'events'
+      ? {
+          data: [{
+            ...draftEvent, paid_at: '2026-10-01T00:00:00Z', stripe_session_id: null, stripe_payment_id: null,
+          }],
+          error: null,
+        }
+      : { data: null, error: null };
+    const { default: Billing } = await import('./Billing');
+    render(<MemoryRouter><Billing /></MemoryRouter>);
+    expect(await screen.findByText('Complimentary · no charge')).toBeTruthy();
+    expect(screen.queryByText('Receipt pending')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Receipt' })).toBeNull();
+    expect(await screen.findByText('$0.00')).toBeTruthy();
+    // The empty purchase history doesn't offer a free first event.
+    expect(await screen.findByText(/^No purchases yet\./)).toBeTruthy();
+    expect(screen.queryByText(/on the house/)).toBeNull();
+  });
+
   it('shows an error state, not "No events yet", when events fail to load', async () => {
     respond = ({ table }) =>
       table === 'events'

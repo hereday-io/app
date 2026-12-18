@@ -57,7 +57,7 @@ Deno.serve(handler("create-checkout", async (req) => {
   const service = getServiceClient();
   const { data: event, error: eventErr } = await service
     .from("events")
-    .select("id, user_id, name")
+    .select("id, user_id, name, paid_at")
     .eq("id", body.eventId)
     .maybeSingle();
   if (eventErr) {
@@ -72,6 +72,10 @@ Deno.serve(handler("create-checkout", async (req) => {
   }
   if (eventErr || !event) return json({ error: "Event not found" }, 404, req);
   if (event.user_id !== auth.userId) return json({ error: "Not your event" }, 403, req);
+  // Already Pro: a page loaded before the event was paid for or comped
+  // still shows the button. Pro is one-time, so a second payment would
+  // buy nothing. UpgradeModal matches on the 409.
+  if (event.paid_at) return json({ error: "Event is already Pro" }, 409, req);
 
   if (!PRICE_ID) {
     // Nobody can buy Pro until this is fixed.
