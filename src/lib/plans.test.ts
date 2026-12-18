@@ -3,8 +3,8 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { FREE_LIMITS, PRO_PRICE } from './plans';
 
-// The database trigger and the lifecycle emails can't import plans.ts, so
-// these read their source and check the numbers still agree.
+// The database trigger, the lifecycle emails and llms.txt can't import
+// plans.ts, so these read their source and check the numbers still agree.
 
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
 
@@ -36,6 +36,14 @@ describe('plan facts stay in step', () => {
     expect(copy).toContain(`const FREE_MARKERS = ${FREE_LIMITS.markers};`);
     // Two or more digits: $1 and $2 in the file are regex replacements.
     const prices = copy.match(/\$\d{2,}(\.\d+)?/g) ?? [];
+    expect(prices.length).toBeGreaterThan(0);
+    expect(new Set(prices)).toEqual(new Set([PRO_PRICE]));
+  });
+
+  it('matches the price and limits in llms.txt', () => {
+    const txt = read('public/llms.txt');
+    expect(txt).toContain(`up to ${FREE_LIMITS.routes} routes and ${FREE_LIMITS.markers} markers per event`);
+    const prices = txt.match(/\$[1-9]\d*(\.\d+)?/g) ?? [];
     expect(prices.length).toBeGreaterThan(0);
     expect(new Set(prices)).toEqual(new Set([PRO_PRICE]));
   });
