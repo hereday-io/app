@@ -168,6 +168,8 @@ export async function handleCheckoutCompleted(
       throw new Error(`event update failed for ${eventId}: ${updateErr.message}`);
     }
 
+    if (flipped?.length) await clearUsedPromo(service, meta, eventId);
+
     // Only when this UPDATE is the one that flipped paid_at. The read
     // above can be stale: two deliveries working the same event at once
     // (a slow one and the retry that reclaimed its claim) can both see
@@ -339,6 +341,52 @@ async function resolvePromoCode(
     console.warn("[stripe-webhook] promotion code lookup failed", session.id, err);
     return null;
   }
+}
+
+/**
+ * Detach the saved code this checkout used. /billing offers a saved code
+ * for "your next unlock", and this was it: left in place, a single-use
+ * code would go on promising a discount that Stripe then refuses.
+ *
+ * Matches on the promotion code id, so a different code saved since the
+ * checkout opened is kept. Codes typed on Stripe's page were never saved
+ * and carry no hereday_promotion_code_id.
+ *
+ * Best-effort: the customer already has Pro, and checkout drops a dead
+ * code itself, so a failure is reported rather than thrown.
+ */
+async function clearUsedPromo(
+  service: ServiceClient,
+  meta: Record<string, string>,
+  eventId: string,
+): Promise<void> {
+  const userId = meta.hereday_user_id;
+  const promotionCodeId = meta.hereday_promotion_code_id;
+  if (!userId || !promotionCodeId) return;
+  let failure: unknown = null;
+  try {
+    const { error } = await service
+      .from("profiles")
+      .update({
+        active_promo_code: null,
+        active_promo_percent_off: null,
+        active_promo_expires_at: null,
+        active_promotion_code_id: null,
+      })
+      .eq("user_id", userId)
+      .eq("active_promotion_code_id", promotionCodeId);
+    failure = error;
+  } catch (err) {
+    failure = err;
+  }
+  if (!failure) return;
+  console.error("[stripe-webhook] failed to clear used promo", failure);
+  reportError("stripe-webhook", failure, {
+    severity: "warning",
+    stage: "clear_used_promo",
+    hereday_event_id: eventId,
+    userId,
+  });
 }
 
 /**

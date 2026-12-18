@@ -429,6 +429,86 @@ describe("promotion codes", () => {
   });
 });
 
+describe("saved promotion code after checkout", () => {
+  const SAVED = {
+    active_promo_code: "THANKS-SAM",
+    active_promo_percent_off: 100,
+    active_promo_expires_at: "2027-12-31T23:59:59.000Z",
+    active_promotion_code_id: "promo_saved",
+  };
+  const CLEARED = {
+    active_promo_code: null,
+    active_promo_percent_off: null,
+    active_promo_expires_at: null,
+    active_promotion_code_id: null,
+  };
+  const withSavedCode = (overrides: Record<string, unknown> = {}) => session({
+    payment_status: "no_payment_required",
+    payment_intent: null,
+    amount_total: 0,
+    total_details: { amount_discount: 4900, amount_shipping: 0, amount_tax: 0 },
+    metadata: {
+      hereday_event_id: EVENT_ID,
+      hereday_user_id: USER_ID,
+      hereday_promo_code: "THANKS-SAM",
+      hereday_promotion_code_id: "promo_saved",
+    },
+    ...overrides,
+  });
+  const profile = () => db.rows("profiles").find((r) => r.user_id === USER_ID)!;
+
+  beforeEach(() => { Object.assign(profile(), SAVED); });
+
+  it("is cleared once used, so /billing stops offering it", async () => {
+    await deliver(completed(withSavedCode()));
+
+    expect(theEvent().paid_at).not.toBeNull();
+    expect(profile()).toMatchObject(CLEARED);
+    expect(revenueRows("purchase_completed")[0].properties).toMatchObject({ promo_code: "THANKS-SAM" });
+  });
+
+  it("only touches the buyer", async () => {
+    db.rows("profiles").push({ user_id: OTHER_USER_ID, ...SAVED });
+
+    await deliver(completed(withSavedCode()));
+
+    expect(db.rows("profiles").find((r) => r.user_id === OTHER_USER_ID)).toMatchObject(SAVED);
+  });
+
+  it("keeps a different code saved since the checkout opened", async () => {
+    Object.assign(profile(), { active_promo_code: "FIRSTMAP", active_promotion_code_id: "promo_newer" });
+
+    await deliver(completed(withSavedCode()));
+
+    expect(profile()).toMatchObject({ active_promo_code: "FIRSTMAP", active_promotion_code_id: "promo_newer" });
+  });
+
+  it("stays while a delayed payment hasn't settled", async () => {
+    await deliver(completed(withSavedCode({ payment_status: "unpaid" })));
+
+    expect(profile()).toMatchObject(SAVED);
+  });
+
+  it("stays when the checkout didn't use it", async () => {
+    await deliver(completed());
+
+    expect(profile()).toMatchObject(SAVED);
+  });
+
+  it("still grants Pro and logs the sale when clearing fails", async () => {
+    db.fail("profiles", "update");
+
+    await deliver(completed(withSavedCode()));
+
+    expect(theEvent().paid_at).not.toBeNull();
+    expect(revenueRows("purchase_completed")).toHaveLength(1);
+    expect(reportError).toHaveBeenCalledWith("stripe-webhook", expect.anything(), expect.objectContaining({
+      severity: "warning",
+      stage: "clear_used_promo",
+    }));
+  });
+});
+
 describe("charge.refunded", () => {
   beforeEach(() => seedPaid());
 

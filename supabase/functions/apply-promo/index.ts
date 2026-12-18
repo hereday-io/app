@@ -1,5 +1,6 @@
 // POST /apply-promo — validate a promo code against Stripe and store
-// it on the caller's profile so subsequent checkouts auto-apply it.
+// it on the caller's profile so their next checkout auto-applies it
+// (stripe-webhook clears it once that checkout completes).
 //
 // Body: { code }
 // Returns: { valid: true, code, percent_off, expires_at }

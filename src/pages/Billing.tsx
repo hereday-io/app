@@ -256,10 +256,11 @@ const Billing = () => {
   }, [user, fetchEvents, fetchProfile, fetchCharges, fetchPaymentMethod]);
 
   // Back from Stripe Checkout: refetch so the event moves into the Pro
-  // list and the new charge shows up.
+  // list, the new charge shows up and a used promo code goes away.
   useCheckoutReturn(() => {
     void fetchEvents();
     void fetchCharges();
+    void fetchProfile(); // the code it used is gone
   });
 
   // ── Derived values ────────────────────────────────────────────────
