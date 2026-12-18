@@ -27,10 +27,12 @@ import { renderOrganizerEmailHtml, renderOrganizerEmailText } from "../_shared/e
 import { reportError } from "../_shared/report.ts";
 import { signUnsubscribeToken } from "../_shared/unsubscribeToken.ts";
 import { deliverInChunks, summarizeDelivery } from "./delivery.ts";
+import { buildMessage, type RenderedMessage } from "./message.ts";
 
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
 const FROM_ADDRESS = Deno.env.get("EMAIL_FROM_ADDRESS") ?? "Hereday <noreply@hereday.io>";
 const PUBLIC_BASE_URL = Deno.env.get("PUBLIC_BASE_URL") ?? "https://hereday.io";
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const RATE_LIMIT_HOURS = 24;
 const BATCH_CHUNK_SIZE = 100;
 
@@ -168,7 +170,7 @@ Deno.serve(async (req) => {
   const replyTo = auth.email;
 
   // Sign unsubscribe tokens and render per-recipient HTML
-  const rendered: Array<{ to: string; html: string; text: string }> = [];
+  const rendered: RenderedMessage[] = [];
   for (const r of deduped) {
     const token = await signUnsubscribeToken({ a: r.audience, e: eventId, i: r.id });
     const unsubscribeUrl = `${PUBLIC_BASE_URL}/unsubscribe/${token}`;
@@ -178,9 +180,11 @@ Deno.serve(async (req) => {
       bodyMarkdown: markdown,
       unsubscribeUrl,
       organizerName,
+      audience: r.audience === "v" ? "volunteer" as const : "subscriber" as const,
     };
     rendered.push({
       to: r.email,
+      token,
       html: renderOrganizerEmailHtml(templateInput),
       text: renderOrganizerEmailText(templateInput),
     });
@@ -188,20 +192,9 @@ Deno.serve(async (req) => {
 
   // Send in chunks via Resend Batch API. One HTTP call per chunk.
   const delivery = await deliverInChunks(rendered, BATCH_CHUNK_SIZE, async (chunk) => {
-    const payload = chunk.map((r) => ({
-      from: FROM_ADDRESS,
-      to: [r.to],
-      reply_to: replyTo ?? undefined,
-      subject,
-      html: r.html,
-      text: r.text,
-      headers: {
-        // RFC 8058 one-click + RFC 2369 mailto form. Helps Gmail recognize
-        // the unsubscribe link in the inbox UI.
-        "List-Unsubscribe": `<${chunk[0] ? `${PUBLIC_BASE_URL}/unsubscribe` : PUBLIC_BASE_URL}>`,
-        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-      },
-    }));
+    const payload = chunk.map((r) =>
+      buildMessage(r, { from: FROM_ADDRESS, replyTo, subject, supabaseUrl: SUPABASE_URL })
+    );
 
     const resp = await fetch("https://api.resend.com/emails/batch", {
       method: "POST",

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { FunctionsHttpError } from '@supabase/supabase-js';
 import UpgradeModal from './UpgradeModal';
 
 const invoke = vi.fn();
@@ -35,6 +36,30 @@ describe('UpgradeModal checkout', () => {
     }));
     // The button is usable again for a retry.
     await waitFor(() => expect(screen.getByRole('button', { name: /Unlock Pro for this event/ })).not.toBeDisabled());
+  });
+
+  it('says the event is already Pro instead of failing, and does not report it', async () => {
+    const res = new Response(JSON.stringify({ error: 'Event is already Pro' }), { status: 409 });
+    invoke.mockResolvedValue({ data: null, error: new FunctionsHttpError(res) });
+    renderModal();
+    fireEvent.click(screen.getByRole('button', { name: /Unlock Pro for this event/ }));
+    expect(await screen.findByText(/already on Pro, so there's nothing to pay/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Unlock Pro for this event/ })).toBeNull();
+    expect(screen.queryByText(/Couldn't open checkout/)).toBeNull();
+    expect(reportError).not.toHaveBeenCalled();
+  });
+
+  it('offers checkout again when the same modal opens for another event', async () => {
+    const res = new Response(JSON.stringify({ error: 'Event is already Pro' }), { status: 409 });
+    invoke.mockResolvedValue({ data: null, error: new FunctionsHttpError(res) });
+    const modal = (eventId: string) => (
+      <MemoryRouter><UpgradeModal open onClose={() => {}} eventId={eventId} /></MemoryRouter>
+    );
+    const { rerender } = render(modal('evt-1'));
+    fireEvent.click(screen.getByRole('button', { name: /Unlock Pro for this event/ }));
+    await screen.findByText(/already on Pro/);
+    rerender(modal('evt-2'));
+    expect(screen.getByRole('button', { name: /Unlock Pro for this event/ })).not.toBeDisabled();
   });
 
   it('reports a response with no checkout url', async () => {
