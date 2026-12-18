@@ -121,7 +121,7 @@ const PublicEventView = ({ event, mode, onSwitchMode, showModeHint = false, onMo
 
   // Live POI statuses via postgres_changes. Empty map until the first
   // snapshot resolves; marker build path treats unknown = 'open'.
-  const poiStatuses = usePoiStatuses(event.id);
+  const { statuses: poiStatuses } = usePoiStatuses(event.id);
   // When a user taps a row in a cluster popup we queue the target
   // POI id here, fly the map in, and open that POI's popup after
   // the moveend rebuild fires.

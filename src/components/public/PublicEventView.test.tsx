@@ -68,7 +68,7 @@ vi.mock('mapbox-gl', () => {
 // without .env (as on CI). Nothing here talks to Supabase.
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {} }));
 vi.mock('@/hooks/useMapboxToken', () => ({ useMapboxToken: () => ({ token: 'pk.test', loading: false }) }));
-vi.mock('@/hooks/usePoiStatuses', () => ({ usePoiStatuses: () => new Map() }));
+vi.mock('@/hooks/usePoiStatuses', () => ({ usePoiStatuses: () => ({ statuses: new Map(), loadError: null, retry: async () => {} }) }));
 vi.mock('@/hooks/useTrackingSubscription', () => ({ useTrackingSubscription: () => ({ runners: new Map() }) }));
 vi.mock('@/lib/analytics', () => ({ logEvent: vi.fn() }));
 vi.mock('@/components/map/MapBottomSheet', () => ({ default: () => null }));

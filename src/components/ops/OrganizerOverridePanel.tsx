@@ -24,9 +24,12 @@ const OVERRIDE_STATES: Array<{ state: PoiStatusState; label: string; color: stri
 const OrganizerOverridePanel = ({
   event,
   statuses,
+  statusesFailed,
 }: {
   event: OpsEvent;
   statuses: Map<string, { state: string; poi_id: string }>;
+  /** Statuses didn't load, so a marker with none may still have been reported. */
+  statusesFailed: boolean;
 }) => {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -133,7 +136,9 @@ const OrganizerOverridePanel = ({
                   <p className="text-[11px] text-muted-foreground">
                     {current
                       ? `Currently ${STATUS_LABEL[current.state as PoiStatusState] ?? current.state}`
-                      : 'Not yet reported'}
+                      : statusesFailed
+                        ? "Couldn't load current status"
+                        : 'Not yet reported'}
                   </p>
                 </div>
               </div>

@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { poiTone } from '@/lib/pois';
 import { STATUS_DOT_COLORS } from '@/lib/mapMarkers';
 import type { PoiStatusState, RoutePoi } from '@/types/mapEditor';
+import { PanelLoadError } from './GatingScreens';
 import { type OpsEvent, STATUS_LABEL, formatAgo } from './shared';
 
 const STATUS_RANK: Record<PoiStatusState, number> = {
@@ -16,10 +17,14 @@ const STATUS_RANK: Record<PoiStatusState, number> = {
 const LiveStatusesPanel = ({
   event,
   statuses,
+  loadError,
+  onRetry,
   onOpenStatusDialog,
 }: {
   event: OpsEvent;
   statuses: Map<string, { state: string; note: string | null; updated_by_name: string | null; updated_at: string; poi_id: string }>;
+  loadError: string | null;
+  onRetry: () => Promise<void>;
   onOpenStatusDialog: () => void;
 }) => {
   const rows = useMemo(() => {
@@ -49,6 +54,14 @@ const LiveStatusesPanel = ({
   const needsAttention = rows.filter((r) => r.status.state !== 'open');
   const reported = rows.filter((r) => r.status.state === 'open');
 
+  if (loadError && rows.length === 0) {
+    return (
+      <section className="rounded-[14px] border border-border bg-card p-5" style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.03)' }}>
+        <PanelLoadError title="Couldn't load live statuses" message={loadError} onRetry={onRetry} />
+      </section>
+    );
+  }
+
   return (
     <section className="rounded-[14px] border border-border bg-card overflow-hidden" style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.03)' }}>
       <header className="flex items-center justify-between gap-3 px-5 py-4 border-b border-border">
@@ -71,6 +84,16 @@ const LiveStatusesPanel = ({
         </span>
       </header>
 
+      {/* Rows here arrived live after the load failed. */}
+      {loadError && (
+        <PanelLoadError
+          inline
+          className="px-5 py-2.5 border-b border-border"
+          title="Couldn't load earlier statuses"
+          message={`This list is incomplete. ${loadError}`}
+          onRetry={onRetry}
+        />
+      )}
       {rows.length === 0 ? (
         <div className="px-5 py-7 text-center space-y-3">
           <div className="space-y-1">

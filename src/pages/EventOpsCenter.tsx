@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { useCheckoutReturn } from '@/hooks/useCheckoutReturn';
@@ -215,7 +215,12 @@ const OpsCenterContent = ({
   onDownloadChecklist: () => void;
   checklistLoading: boolean;
 }) => {
-  const statuses = usePoiStatuses(event.id);
+  const { statuses, loadError: statusesError, retry: retryStatuses } = usePoiStatuses(event.id);
+  // Memoized because userFacingError logs on every call.
+  const statusesErrorMessage = useMemo(
+    () => (statusesError ? userFacingError(statusesError, { action: 'load live statuses', logLabel: 'OpsCenter statuses' }).description : null),
+    [statusesError],
+  );
   const { data: analytics, loading: analyticsLoading, error: analyticsError, retry: retryAnalytics } = useEventAnalytics(event.id);
   const scoutedPois = event.scouted_pois ?? [];
 
@@ -236,10 +241,12 @@ const OpsCenterContent = ({
             <LiveStatusesPanel
               event={event}
               statuses={statuses}
+              loadError={statusesErrorMessage}
+              onRetry={retryStatuses}
               onOpenStatusDialog={onOpenStatusDialog}
             />
             <VolunteerRosterPanel event={event} onEventUpdated={onEventUpdated} />
-            <OrganizerOverridePanel event={event} statuses={statuses} />
+            <OrganizerOverridePanel event={event} statuses={statuses} statusesFailed={statusesErrorMessage !== null} />
             <StatusHistoryPanel event={event} />
             <ScoutedPoisPanel
               event={event}

@@ -11,6 +11,11 @@ const ops: Op[] = [];
 let tables: Record<string, unknown> = {};
 /** Tables whose selects come back as a Supabase error. */
 const failing = new Set<string>();
+/** Holds back poi_statuses selects until the test releases them. */
+let statusesGate: Promise<void> | null = null;
+type StatusChange = { eventType: 'INSERT' | 'UPDATE' | 'DELETE'; new: unknown; old: unknown };
+/** Delivers a change the way the poi_statuses realtime channel would. */
+let emitStatus: (change: StatusChange) => void = () => {};
 
 vi.mock('@/integrations/supabase/client', () => {
   const builder = (table: string) => {
@@ -21,19 +26,30 @@ vi.mock('@/integrations/supabase/client', () => {
     for (const m of ['insert', 'update', 'upsert', 'delete']) {
       b[m] = (p: unknown) => { action = m; payload = p; return b; };
     }
-    const settle = () => {
+    const settle = async () => {
       ops.push({ table, action, payload });
-      if (action === 'select' && failing.has(table)) {
-        return Promise.resolve({ data: null, error: { message: 'upstream timeout', code: '57014' } });
+      // Read before waiting, like a response that was already on its way.
+      const rows = tables[table] ?? [];
+      const fails = failing.has(table);
+      if (action === 'select' && table === 'poi_statuses' && statusesGate) await statusesGate;
+      if (action === 'select' && fails) {
+        return { data: null, error: { message: 'upstream timeout', code: '57014' } };
       }
-      return Promise.resolve({ data: action === 'select' ? tables[table] ?? [] : null, error: null });
+      return { data: action === 'select' ? rows : null, error: null };
     };
     b.single = settle;
     b.maybeSingle = settle;
     b.then = (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) => settle().then(res, rej);
     return b;
   };
-  const channel = { on: () => channel, subscribe: () => channel, unsubscribe: () => {} };
+  const channel = {
+    on: (_type: string, filter: { table?: string }, handler: typeof emitStatus) => {
+      if (filter.table === 'poi_statuses') emitStatus = handler;
+      return channel;
+    },
+    subscribe: () => channel,
+    unsubscribe: () => {},
+  };
   return {
     supabase: {
       from: (table: string) => builder(table),
@@ -96,7 +112,7 @@ const renderPage = async (
   );
 };
 
-beforeEach(() => { ops.length = 0; failing.clear(); });
+beforeEach(() => { ops.length = 0; failing.clear(); statusesGate = null; });
 afterEach(() => { vi.useRealTimers(); });
 
 /** The load-error box with this title, and its retry button. */
@@ -104,6 +120,10 @@ const findLoadError = async (title: string, scope: Pick<typeof screen, 'findByTe
   const alert = (await scope.findByText(title)).closest<HTMLElement>('[role="alert"]')!;
   return { alert, retry: () => fireEvent.click(within(alert).getByRole('button', { name: 'Try again' })) };
 };
+const panel = async (heading: string) =>
+  within((await screen.findByRole('heading', { name: heading })).closest('section')!);
+const status = (over: Record<string, unknown> = {}) =>
+  ({ event_id: 'evt-1', poi_id: 'w1', state: 'low', note: 'Two jugs left', updated_by_name: 'Sam', updated_at: at, ...over });
 const activityFeed = async () =>
   within((await screen.findByRole('heading', { name: 'Activity' })).closest('section')!);
 
@@ -178,10 +198,88 @@ describe('EventOpsCenter', () => {
     });
 
     it('shows no error when everything loads empty', async () => {
-      await renderPage({ scouted_pois: [] }, { poi_status_history: [], event_subscribers: [] });
+      await renderPage({ scouted_pois: [] }, { poi_statuses: [], poi_status_history: [], event_subscribers: [] });
       expect(await screen.findByText(/No activity yet/)).toBeTruthy();
+      expect(screen.getByText('Waiting for the first volunteer update')).toBeTruthy();
+      expect(screen.getByText('Not yet reported')).toBeTruthy();
       expect(screen.queryByRole('alert')).toBeNull();
       expect(screen.queryByRole('heading', { name: 'Status history' })).toBeNull();
+    });
+
+    describe('live statuses', () => {
+      const twoMarkers = { pois: [...event.pois, { ...event.pois[0], id: 'w2', title: 'Water Two' }] };
+      const bothRows = { poi_statuses: [status(), status({ poi_id: 'w2', note: 'All good', state: 'open' })] };
+      beforeEach(() => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        failing.add('poi_statuses');
+      });
+
+      it('says they failed, then shows them on retry', async () => {
+        await renderPage();
+        const { retry } = await findLoadError("Couldn't load live statuses");
+        expect(screen.queryByText('Waiting for the first volunteer update')).toBeNull();
+        const override = await panel('Override status');
+        expect(override.getByText("Couldn't load current status")).toBeTruthy();
+        expect(override.queryByText('Not yet reported')).toBeNull();
+
+        failing.clear();
+        retry();
+        expect(await screen.findByText(/Two jugs left/)).toBeTruthy();
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(override.getByText('Currently Low')).toBeTruthy();
+      });
+
+      it('keeps the error when the retry fails too', async () => {
+        await renderPage();
+        const { alert, retry } = await findLoadError("Couldn't load live statuses");
+        retry();
+        expect(within(alert).getByRole<HTMLButtonElement>('button', { name: 'Trying…' }).disabled).toBe(true);
+        expect(await within(alert).findByRole('button', { name: 'Try again' })).toBeTruthy();
+      });
+
+      it('keeps statuses that arrive live and says the list is incomplete', async () => {
+        await renderPage(twoMarkers, bothRows);
+        await findLoadError("Couldn't load live statuses");
+        act(() => emitStatus({ eventType: 'UPDATE', new: status(), old: null }));
+
+        const { alert, retry } = await findLoadError("Couldn't load earlier statuses");
+        expect(within(alert).getByText(/This list is incomplete\./)).toBeTruthy();
+        expect(screen.getByText(/Two jugs left/)).toBeTruthy();
+        const override = await panel('Override status');
+        expect(override.getByText('Currently Low')).toBeTruthy();
+        expect(override.getByText("Couldn't load current status")).toBeTruthy();
+
+        failing.clear();
+        retry();
+        expect(await screen.findByText(/All good/)).toBeTruthy();
+        expect(screen.getByText(/Two jugs left/)).toBeTruthy();
+        expect(screen.queryByRole('alert')).toBeNull();
+      });
+
+      it('does not let a retry undo changes that arrive while it runs', async () => {
+        await renderPage(twoMarkers, bothRows);
+        const { retry } = await findLoadError("Couldn't load live statuses");
+        failing.clear();
+        let release = () => {};
+        statusesGate = new Promise((resolve) => { release = resolve; });
+        retry();
+        // The response on its way has w1 Low and w2 Open. Since then w1 closed
+        // (stamped by a browser with a slow clock) and w2's status was removed.
+        act(() => {
+          emitStatus({ eventType: 'UPDATE', new: status({ state: 'closed', note: 'Out of water', updated_at: '2026-10-01T11:00:00Z' }), old: null });
+          emitStatus({ eventType: 'DELETE', new: null, old: { event_id: 'evt-1', poi_id: 'w2' } });
+        });
+        // The box moved above the new row, so its button is live again.
+        // Pressing it must not start a second load.
+        (await findLoadError("Couldn't load earlier statuses")).retry();
+        await act(async () => { release(); });
+
+        await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+        expect(screen.getByText(/Out of water/)).toBeTruthy();
+        expect(screen.queryByText(/Two jugs left/)).toBeNull();
+        expect(screen.queryByText(/All good/)).toBeNull();
+        expect(ops.filter((o) => o.table === 'poi_statuses' && o.action === 'select')).toHaveLength(2);
+      });
     });
 
     it.each([
