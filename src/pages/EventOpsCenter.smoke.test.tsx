@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+// Imported here, not inside a test: loading the page can take several
+// seconds on a busy machine, and that would count against the test's timeout.
+import EventOpsCenter from './EventOpsCenter';
 
 // Renders the real page and every panel in src/components/ops against a
 // scripted client. The page sits behind auth and Pro, so nothing else
@@ -76,7 +79,7 @@ const event = {
   volunteer_active_minutes: 60, volunteer_idle_hours: 6,
 };
 
-const renderPage = async (
+const renderPage = (
   overrides: Partial<Record<keyof typeof event, unknown>> = {},
   rows: Record<string, unknown[]> = {},
 ) => {
@@ -88,7 +91,6 @@ const renderPage = async (
     event_subscribers: [{ id: 1, email: 'runner@example.invalid', source: 'public', created_at: at, unsubscribed_at: null }],
     ...rows,
   };
-  const { default: EventOpsCenter } = await import('./EventOpsCenter');
   return render(
     <MemoryRouter initialEntries={['/dashboard/events/evt-1']}>
       <Routes><Route path="/dashboard/events/:id" element={<EventOpsCenter />} /></Routes>
@@ -109,7 +111,7 @@ const activityFeed = async () =>
 
 describe('EventOpsCenter', () => {
   it('shows every panel for a published Pro event', async () => {
-    await renderPage();
+    renderPage();
     for (const heading of ['Live statuses', 'Volunteer roster', 'Override status', 'Status history', 'Scouted markers', 'Activity']) {
       expect(await screen.findByRole('heading', { name: heading })).toBeTruthy();
     }
@@ -122,7 +124,7 @@ describe('EventOpsCenter', () => {
   });
 
   it('saves an organizer override', async () => {
-    await renderPage();
+    renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Closed' }));
     await waitFor(() => expect(ops.some((o) => o.table === 'poi_status_history' && o.action === 'insert')).toBe(true));
     expect(ops.find((o) => o.table === 'poi_statuses' && o.action === 'upsert')?.payload)
@@ -130,13 +132,13 @@ describe('EventOpsCenter', () => {
   });
 
   it('locks the page for a free event', async () => {
-    await renderPage({ paid_at: null });
+    renderPage({ paid_at: null });
     expect(await screen.findByRole('button', { name: /Unlock Pro/ })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Volunteer roster' })).toBeNull();
   });
 
   it('asks for a draft to be published first', async () => {
-    await renderPage({ status: 'draft' });
+    renderPage({ status: 'draft' });
     expect(await screen.findByRole('heading', { name: 'Publish this event first' })).toBeTruthy();
   });
 
@@ -146,7 +148,7 @@ describe('EventOpsCenter', () => {
 
     it('says status history failed, then shows it on retry', async () => {
       failing.add('poi_status_history');
-      await renderPage();
+      renderPage();
       const { retry } = await findLoadError("Couldn't load status history");
       expect(screen.queryByRole('heading', { name: 'Status history' })).toBeNull();
 
@@ -158,7 +160,7 @@ describe('EventOpsCenter', () => {
 
     it('says subscribers failed, then shows them on retry', async () => {
       failing.add('event_subscribers');
-      await renderPage();
+      renderPage();
       // The activity feed uses the same title, so look in the side column.
       const { retry } = await findLoadError("Couldn't load subscribers", within(await screen.findByRole('complementary')));
       expect(screen.queryByTitle('runner@example.invalid')).toBeNull();
@@ -170,7 +172,7 @@ describe('EventOpsCenter', () => {
 
     it('lets a retry fail again', async () => {
       failing.add('poi_status_history');
-      await renderPage();
+      renderPage();
       const { alert, retry } = await findLoadError("Couldn't load status history");
       retry();
       expect(within(alert).getByRole<HTMLButtonElement>('button', { name: 'Trying…' }).disabled).toBe(true);
@@ -178,7 +180,7 @@ describe('EventOpsCenter', () => {
     });
 
     it('shows no error when everything loads empty', async () => {
-      await renderPage({ scouted_pois: [] }, { poi_status_history: [], event_subscribers: [] });
+      renderPage({ scouted_pois: [] }, { poi_status_history: [], event_subscribers: [] });
       expect(await screen.findByText(/No activity yet/)).toBeTruthy();
       expect(screen.queryByRole('alert')).toBeNull();
       expect(screen.queryByRole('heading', { name: 'Status history' })).toBeNull();
@@ -189,7 +191,7 @@ describe('EventOpsCenter', () => {
       { table: 'event_subscribers', title: "Couldn't load subscribers", shown: /Sam marked Water One Low/, lost: /New subscriber: runner@/ },
     ])('keeps the rest of the activity feed when $table fails', async ({ table, title, shown, lost }) => {
       failing.add(table);
-      await renderPage();
+      renderPage();
       const feed = await activityFeed();
       expect(await feed.findByText(title)).toBeTruthy();
       expect(feed.getByText(/This list is incomplete\./)).toBeTruthy();
@@ -204,7 +206,7 @@ describe('EventOpsCenter', () => {
 
     it('never calls the activity feed empty when both queries fail', async () => {
       failing.add('poi_status_history').add('event_subscribers');
-      await renderPage({ scouted_pois: [] });
+      renderPage({ scouted_pois: [] });
       const feed = await activityFeed();
       expect(await feed.findByText("Couldn't load status updates or subscribers")).toBeTruthy();
       expect(feed.queryByText(/No activity yet/)).toBeNull();
@@ -212,7 +214,7 @@ describe('EventOpsCenter', () => {
 
     it('keeps rows on screen when a background refresh fails', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
-      await renderPage();
+      renderPage();
       const feed = await activityFeed();
       expect(await feed.findByText(/Sam marked Water One Low/)).toBeTruthy();
       const history = within((await screen.findByRole('heading', { name: 'Status history' })).closest('section')!);
@@ -229,7 +231,7 @@ describe('EventOpsCenter', () => {
 
     it('keeps subscribers on screen when the refresh after an unsubscribe fails', async () => {
       vi.spyOn(window, 'confirm').mockReturnValue(true);
-      await renderPage();
+      renderPage();
       const unsub = await screen.findByRole('button', { name: 'Unsub' });
       failing.add('event_subscribers');
       fireEvent.click(unsub);
