@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { useSeoMeta } from '@/hooks/useSeoMeta';
+import { PRO_PRICE } from '@/lib/plans';
 
 const LAST_UPDATED = 'April 13, 2026';
 
@@ -96,7 +97,7 @@ const Terms = () => {
             <p>
               The free plan includes a limited number of routes and points of interest per event
               and displays a "Made with Hereday" footer on public event pages. The Pro plan is a{' '}
-              <strong>one-time $49 per event</strong> purchase that unlocks unlimited routes and
+              <strong>one-time {PRO_PRICE} per event</strong> purchase that unlocks unlimited routes and
               points of interest, removes the footer, and enables Pro-only features like live
               tracking. Pro is associated with a single event and is not transferable to other
               events.

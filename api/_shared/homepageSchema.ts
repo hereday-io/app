@@ -20,6 +20,8 @@
 // it. The `_` prefix keeps this directory from being treated as a
 // route. Index.tsx imports it from here; do not move it back.
 
+import { PRO_PRICE, PRO_PRICE_USD } from './plans.js';
+
 export const HOMEPAGE_TITLE =
   'Hereday — Event Map Maker for Race Directors & Organizers';
 
@@ -48,11 +50,11 @@ export const HOMEPAGE_FAQS: Faq[] = [
   },
   {
     q: 'What does Pro unlock?',
-    a: "Pro is a one-time $49 upgrade per event. It adds unlimited routes & POIs, custom logo and banner branding, live volunteer status reporting, the Event Ops Center for race-day, all branded sponsors on the public map, and removes the Hereday watermark.",
+    a: `Pro is a one-time ${PRO_PRICE} upgrade per event. It adds unlimited routes & POIs, custom logo and banner branding, live volunteer status reporting, the Event Ops Center for race-day, all branded sponsors on the public map, and removes the Hereday watermark.`,
   },
   {
     q: 'Is Pro a subscription?',
-    a: "No. Pro is a one-time payment tied to a single event — no monthly fees, no auto-renew, no dead-month charges. If you run another event next year, that's a separate $49 upgrade.",
+    a: `No. Pro is a one-time payment tied to a single event — no monthly fees, no auto-renew, no dead-month charges. If you run another event next year, that's a separate ${PRO_PRICE} upgrade.`,
   },
   {
     q: 'What if my event is cancelled?',
@@ -84,7 +86,7 @@ const softwareSchema = {
     {
       '@type': 'Offer',
       name: 'Pro',
-      price: '49',
+      price: String(PRO_PRICE_USD),
       priceCurrency: 'USD',
       description: 'Per event, one-time',
     },

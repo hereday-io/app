@@ -79,7 +79,8 @@ export interface RenderedEmail {
   text: string;
 }
 
-// Mirrors PAYWALL_LIMITS in src/hooks/usePaywall.ts (Deno can't import src/).
+// Copies of the values in api/_shared/plans.ts, which Deno can't import.
+// src/lib/plans.test.ts checks they match.
 const FREE_ROUTES = 3;
 const FREE_MARKERS = 30;
 

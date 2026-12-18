@@ -8,6 +8,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { CheckCircle2, Copy, ExternalLink, Check, Crown, LayoutDashboard } from 'lucide-react';
 import ShareQrCode from '@/components/editor/ShareQrCode';
+import { PRO_PRICE } from '@/lib/plans';
 
 interface EventLiveModalProps {
   open: boolean;
@@ -106,7 +107,7 @@ const EventLiveModal = ({
                 className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
               >
                 <Crown className="h-3 w-3" />
-                Unlock Pro for this event — $49
+                Unlock Pro for this event — {PRO_PRICE}
               </button>
             </p>
           )}

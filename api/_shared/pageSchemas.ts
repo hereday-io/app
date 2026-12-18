@@ -69,12 +69,9 @@ const proArticleSchema = {
 // Keyed by the same name used in PAGE_META / the vercel.json rewrite.
 //
 // `/faq` is absent on purpose. Its FAQPage schema is built from answers
-// that interpolate PAYWALL_LIMITS (`src/hooks/usePaywall.ts`), so lifting
-// it here would mean duplicating the free-tier route/POI limits into a
-// second file. Those numbers are enforced in product code; a copy that
-// silently drifts would have us publishing wrong limits to Google as
-// structured data. It stays client-rendered until prerendering (SEO
-// roadmap 1b) can capture it without duplication.
+// kept beside their JSX in src/pages/Faq.tsx, so lifting it here would
+// mean a second copy of every answer. Faq.tsx renders it, and the
+// prerender captures it into the static HTML.
 export const PAGE_SCHEMAS: Record<string, Record<string, unknown>[]> = {
   'getting-started': [gettingStartedArticleSchema],
   pro: [proArticleSchema],

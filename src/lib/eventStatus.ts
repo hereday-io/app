@@ -1,4 +1,5 @@
-export const FREE_MARKER_LIMIT = 30;
+import { FREE_LIMITS } from '@/lib/plans';
+
 export const MARKER_LIMIT_WARNING_THRESHOLD = 8;
 
 export interface EventStatusFields {
@@ -26,9 +27,9 @@ export function isReadyToPublish(event: EventStatusFields): boolean {
 export function isApproachingMarkerLimit(event: EventStatusFields): boolean {
   if (isPro(event)) return false;
   if (event.status !== 'published') return false;
-  return event.poi_count >= FREE_MARKER_LIMIT - MARKER_LIMIT_WARNING_THRESHOLD;
+  return event.poi_count >= FREE_LIMITS.markers - MARKER_LIMIT_WARNING_THRESHOLD;
 }
 
 export function markersUntilLimit(event: Pick<EventStatusFields, 'poi_count'>): number {
-  return Math.max(0, FREE_MARKER_LIMIT - event.poi_count);
+  return Math.max(0, FREE_LIMITS.markers - event.poi_count);
 }

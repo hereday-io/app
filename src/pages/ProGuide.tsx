@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useSeoMeta } from '@/hooks/useSeoMeta';
-import { PAYWALL_LIMITS } from '@/hooks/usePaywall';
+import { FREE_LIMITS, PRO_PRICE } from '@/lib/plans';
 
 // Linked from outreach emails (the Pro offer play) as the "what does Pro
 // get me" page. Feature wording mirrors the pricing card in Index.tsx and
@@ -11,7 +11,7 @@ const ProGuide = () => {
   useSeoMeta({
     title: 'Hereday Pro for Race Directors — Event Ops Center, Branding & More',
     description:
-      'Hereday Pro adds the Event Ops Center, live volunteer status, unlimited routes, and your branding and sponsors to your race map. $49 per event, one time.',
+      `Hereday Pro adds the Event Ops Center, live volunteer status, unlimited routes, and your branding and sponsors to your race map. ${PRO_PRICE} per event, one time.`,
     canonicalPath: '/pro',
   });
 
@@ -44,7 +44,7 @@ const ProGuide = () => {
         <p className="text-base text-muted-foreground mb-10">
           The free plan publishes your course map. Pro adds what you need on race morning: live
           volunteer updates, an operations dashboard, and a page that carries your brand and your
-          sponsors. <strong className="text-foreground">$49 per event, one time.</strong> No
+          sponsors. <strong className="text-foreground">{PRO_PRICE} per event, one time.</strong> No
           subscription.
         </p>
 
@@ -74,7 +74,7 @@ const ProGuide = () => {
 
           <Feature title="Unlimited routes and markers">
             <p>
-              Free events get {PAYWALL_LIMITS.routes} routes and {PAYWALL_LIMITS.pois} points of
+              Free events get {FREE_LIMITS.routes} routes and {FREE_LIMITS.markers} points of
               interest. Pro removes both limits, which matters when you run a 5K, 10K, half and a
               kids' dash on the same morning, or want every water stop, restroom and parking lot on
               the map.

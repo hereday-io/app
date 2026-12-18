@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { useSeoMeta } from '@/hooks/useSeoMeta';
+import { PRO_PRICE } from '@/lib/plans';
 
 const LAST_UPDATED = 'October 14, 2026';
 
@@ -37,7 +38,7 @@ const Refund = () => {
 
         <div className="prose prose-sm prose-neutral dark:prose-invert max-w-none space-y-6 text-foreground/90">
           <p>
-            Hereday Pro is a <strong>one-time $49 upgrade per event</strong>. This policy explains
+            Hereday Pro is a <strong>one-time {PRO_PRICE} upgrade per event</strong>. This policy explains
             when we issue refunds. We aim to be fair — if something here feels off for your
             situation, email us and we'll take a look.
           </p>

@@ -13,7 +13,7 @@ import {
   ChevronDown,
   ExternalLink,
 } from 'lucide-react';
-import { PAYWALL_LIMITS } from '@/hooks/usePaywall';
+import { FREE_LIMITS, PRO_PRICE } from '@/lib/plans';
 import { SAMPLE_EVENT_PATH, SAMPLE_EVENT_DISPLAY_URL } from '@/lib/sampleEvent';
 import { useAuth } from '@/hooks/useAuth';
 import { useSeoMeta } from '@/hooks/useSeoMeta';
@@ -92,8 +92,8 @@ const plans = [
     highlight: false,
     features: [
       'Unlimited events',
-      `Up to ${PAYWALL_LIMITS.routes} routes per event`,
-      `Up to ${PAYWALL_LIMITS.pois} markers`,
+      `Up to ${FREE_LIMITS.routes} routes per event`,
+      `Up to ${FREE_LIMITS.markers} markers`,
       'Runner & spectator views',
       'Elevation profiles & weather',
       'Public share links',
@@ -101,7 +101,7 @@ const plans = [
   },
   {
     name: 'Pro',
-    price: '$49',
+    price: PRO_PRICE,
     priceSuffix: 'per event',
     description: 'One-time, per event. Upgrade any event whenever it needs more.',
     cta: 'Start free, upgrade anytime',

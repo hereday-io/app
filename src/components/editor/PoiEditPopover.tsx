@@ -5,6 +5,7 @@ import { poiTone } from '@/lib/pois';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
+import { PRO_PRICE } from '@/lib/plans';
 
 // Types whose marker flow benefits from a clickable web link (sponsor
 // activations, registration pages, custom "see details" pins). Regular
@@ -352,7 +353,7 @@ const PoiEditPopover = ({ poi, onSave, onDelete, onClose, isPro, sponsorOverflow
                         onClick={onUpgradeClick}
                         className="mt-1 text-[10.5px] font-semibold text-amber-900 dark:text-amber-100 underline underline-offset-2 hover:no-underline"
                       >
-                        Unlock event — $49
+                        Unlock event — {PRO_PRICE}
                       </button>
                     )}
                   </div>

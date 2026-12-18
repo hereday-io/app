@@ -68,6 +68,7 @@ import {
 import { unwrap } from '@/lib/unwrap';
 import { cn } from '@/lib/utils';
 import { SAMPLE_EVENT_PATH } from '@/lib/sampleEvent';
+import { FREE_LIMITS, PRO_PRICE } from '@/lib/plans';
 
 interface Event {
   id: string;
@@ -840,13 +841,13 @@ const Dashboard = () => {
             icon={<Rocket className="h-4 w-4" />}
             title={`${calloutEvent.name} is approaching the marker limit.`}
           >
-            Free events include 30 markers.{' '}
+            Free events include {FREE_LIMITS.markers} markers.{' '}
             <button
               type="button"
               onClick={() => navigate('/billing')}
               className="text-[hsl(217_91%_45%)] border-b border-primary/[0.3] hover:border-[hsl(217_91%_45%)]"
             >
-              Unlock Pro — $49
+              Unlock Pro — {PRO_PRICE}
             </button>{' '}
             to add unlimited water stations, parking, and more.
           </InfoCallout>

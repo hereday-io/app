@@ -37,10 +37,7 @@ import { Delta, EmptyRow, SectionCard, StatCard } from '@/components/admin/Admin
 import { buildSeries, nf } from '@/lib/metrics';
 import { aiAssistantFor } from '@/lib/aiReferrals';
 import { useAdminOverview } from '@/hooks/useAdminOverview';
-
-// Stripe holds the real amounts (promos, refunds), so anything derived
-// from a paid-event count is a list-price estimate and says so.
-const LIST_PRICE_USD = 49;
+import { PRO_PRICE_USD } from '@/lib/plans';
 
 const RANGES = [7, 30, 90] as const;
 
@@ -222,7 +219,7 @@ const AdminOverviewInner = () => {
                 value={nf.format(data.billing.paid_events_in_window)}
                 footer={
                   <span className="text-[11px] text-muted-foreground">
-                    ≈ ${nf.format(data.billing.paid_events_in_window * LIST_PRICE_USD)} at list ·{' '}
+                    ≈ ${nf.format(data.billing.paid_events_in_window * PRO_PRICE_USD)} at list ·{' '}
                     <Delta
                       current={data.billing.paid_events_in_window}
                       previous={data.billing.paid_events_prev_window}

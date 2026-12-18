@@ -5,6 +5,7 @@ import LocationSearch from '@/components/editor/LocationSearch';
 import ShareQrCode from '@/components/editor/ShareQrCode';
 import PublishConfirmPopover, { type PublishResult } from '@/components/editor/PublishConfirmPopover';
 import { logEvent } from '@/lib/analytics';
+import { PRO_PRICE } from '@/lib/plans';
 
 interface EditorTopBarProps {
   eventName: string;
@@ -301,7 +302,7 @@ const EditorTopBar = ({
             size="sm"
             onClick={onUnlockPro}
             className="h-8 gap-1.5 text-amber-700 dark:text-amber-400 hover:bg-amber-500/10"
-            title="Unlock Pro for this event — $49"
+            title={`Unlock Pro for this event — ${PRO_PRICE}`}
           >
             <Crown className="h-3.5 w-3.5" />
             <span className={labelClass}>Unlock Pro</span>
