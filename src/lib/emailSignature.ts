@@ -1,8 +1,10 @@
 /**
  * The Hereday email signature reps paste into Gmail once (CRM →
- * Signature). Same logo and colors as the lifecycle emails, built for
+ * Signature). Same mark and colors as the lifecycle emails, built for
  * Gmail's signature editor: one table, inline styles only, one hosted
- * image with alt text, so it still reads right with images off.
+ * image with alt text, so it still reads right with images off. The
+ * image is the transparent app-icon mark, which looks right on a light
+ * or a dark (Gmail dark mode) background.
  *
  * Outreach bodies stay plain text on purpose (agents/outreach_plan.md);
  * the signature is where the brand shows.
@@ -21,7 +23,7 @@ const UTM = 'utm_source=email_signature&utm_medium=email';
 const SITE = `${BASE}/?${UTM}`;
 /** The public sample map the homepage links to. */
 const SAMPLE = `${BASE}/event/hereday-sample-5k-10k?${UTM}`;
-const LOGO = `${BASE}/email/hereday-logo.png`; // 360×110, shown at 110×34
+const LOGO = `${BASE}/email/hereday-mark.png`; // 132×132, shown at 44×44
 const NAVY = '#0F2A5C';
 const BLUE = '#2563EB';
 const ORANGE = '#FA832E';
@@ -63,8 +65,8 @@ export function signatureHtml(info: SignatureInfo): string {
   return [
     `<table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">`,
     `<tr>`,
-    `<td style="padding:2px 14px 2px 0;vertical-align:middle;border-right:2px solid ${ORANGE};">`,
-    `<a href="${esc(SITE)}" style="text-decoration:none;"><img src="${LOGO}" width="110" height="34" alt="Hereday" style="display:block;border:0;width:110px;height:34px;font-family:${FONT};font-size:16px;font-weight:bold;color:${NAVY};"></a>`,
+    `<td style="padding:2px 12px 2px 0;vertical-align:middle;border-right:2px solid ${ORANGE};">`,
+    `<a href="${esc(SITE)}" style="text-decoration:none;"><img src="${LOGO}" width="44" height="44" alt="Hereday" style="display:block;border:0;width:44px;height:44px;font-family:${FONT};font-size:16px;font-weight:bold;color:${NAVY};"></a>`,
     `</td>`,
     `<td style="padding:2px 0 2px 14px;vertical-align:middle;">`,
     name ? `<div style="${line}font-size:14px;line-height:20px;font-weight:bold;color:${NAVY};">${esc(name)}</div>` : '',

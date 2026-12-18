@@ -64,7 +64,7 @@ describe("every email", () => {
       // The logo is the only image, from our own domain, with alt text.
       const imgs = [...r.html.matchAll(/<img [^>]*>/g)].map((m) => m[0]);
       expect(imgs).toHaveLength(1);
-      expect(imgs[0]).toContain('src="https://hereday.io/email/hereday-logo.png"');
+      expect(imgs[0]).toContain('src="https://hereday.io/email/hereday-logo-white.png"');
       expect(imgs[0]).toContain('alt="Hereday"');
       // Every email except the reply-only ones has a real button.
       expect(r.html).toContain('class="btn"');
@@ -343,5 +343,44 @@ describe("templates", () => {
         .toContain("Form link text can't be empty.");
       expect(errors({ link: "" })).toEqual([]);
     });
+  });
+});
+
+describe("dark mode", () => {
+  const all = VARIANT_IDS.map((id) => renderLifecycleEmail(sampleCandidate(id, "pat@example.com", TODAY), ctx));
+
+  it("opts in to dark mode and has a rule for every dark class it uses", () => {
+    for (const r of all) {
+      expect(r.html).toContain('<meta name="color-scheme" content="light dark">');
+      expect(r.html).toContain("@media (prefers-color-scheme: dark)");
+      const used = new Set([...r.html.matchAll(/class="(dm-[a-z-]+)"/g)].map((m) => m[1]));
+      for (const cls of used) {
+        expect(r.html, cls).toMatch(new RegExp(`@media \\(prefers-color-scheme: dark\\)[\\s\\S]*\\.${cls} \\{`));
+        expect(r.html, cls).toContain(`[data-ogsc] .${cls},`);
+      }
+    }
+  });
+
+  it("gives every light-only color a dark override", () => {
+    // Anything with a set text or background color must carry a dm-
+    // class, except what looks the same in both modes: the masthead and
+    // accent bar (locked with background-image), the button, the logo,
+    // and the hidden preheader.
+    const fixed = /linear-gradient|#FFFFFF;text-decoration:none|class="btn|<img |display:none|bgcolor="#2563EB"/;
+    for (const r of all) {
+      const body = r.html.slice(r.html.indexOf("<body"));
+      let checked = 0;
+      for (const [tag] of body.matchAll(/<[a-z]+ [^>]*style="(?:[^"]*;)?\s*(?:color|background-color):[^>]*>/g)) {
+        if (fixed.test(tag)) continue;
+        checked++;
+        expect(tag).toMatch(/class="[^"]*dm-/);
+      }
+      expect(checked).toBeGreaterThan(8);
+    }
+  });
+
+  it("locks the masthead so Gmail's color inversion leaves it navy", () => {
+    const r = all[0];
+    expect(r.html).toMatch(/bgcolor="#0F2A5C" style="[^"]*background-image:linear-gradient\(#0F2A5C,#0F2A5C\)/);
   });
 });
