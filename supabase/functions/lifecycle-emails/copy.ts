@@ -281,7 +281,7 @@ const raceWeek = (pro: boolean): TemplateFields => ({
     CHECKLIST,
     pro
       ? "Your Ops Center is ready for race morning: [open it]({{ops_url}})."
-      : "On race morning, Pro adds live runner tracking, a live Ops Center, volunteer check-ins on the public map, and a way to email everyone who subscribed. [See what Pro adds]({{pro_url}}).",
+      : "On race morning, Pro adds a live Ops Center, volunteer status updates on the public map, and a way to email everyone who subscribed. [See what Pro adds]({{pro_url}}).",
     "Good luck on {{race_weekday}}.",
   ].join("\n\n"),
   button: "Download the race-day checklist",
@@ -533,7 +533,7 @@ const VARIANT_DEFS: VariantDef[] = [
       subject: "About the limit you hit on {{race}}",
       preheader: "$49 for this event, one time. Not a subscription.",
       body: [
-        `You ran into the free plan's {{limit}} on **{{race}}**. Pro removes it, and adds your logo, live runner tracking and an Ops Center for race morning. ${PRO_PRICE}`,
+        `You ran into the free plan's {{limit}} on **{{race}}**. Pro removes it, and adds your logo, live volunteer status and an Ops Center for race morning. ${PRO_PRICE}`,
         PRICE_ASK,
       ].join("\n\n"),
       button: "See what Pro includes",
@@ -573,7 +573,7 @@ const VARIANT_DEFS: VariantDef[] = [
       subject: "About the limit you hit on {{race}}",
       preheader: "$49 for this event, one time. Not a subscription.",
       body: [
-        `You ran into a Pro feature on **{{race}}**. Pro unlocks it, along with your logo, live runner tracking and an Ops Center for race morning. ${PRO_PRICE}`,
+        `You ran into a Pro feature on **{{race}}**. Pro unlocks it, along with your logo, live volunteer status and an Ops Center for race morning. ${PRO_PRICE}`,
         PRICE_ASK,
       ].join("\n\n"),
       button: "See what Pro includes",

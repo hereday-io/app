@@ -3,7 +3,7 @@ import { ArrowLeft } from 'lucide-react';
 import { useSeoMeta } from '@/hooks/useSeoMeta';
 import { PRO_PRICE } from '@/lib/plans';
 
-const LAST_UPDATED = 'April 13, 2026';
+const LAST_UPDATED = 'December 18, 2026';
 
 const Terms = () => {
   useSeoMeta({
@@ -98,9 +98,9 @@ const Terms = () => {
               The free plan includes a limited number of routes and points of interest per event
               and displays a "Made with Hereday" footer on public event pages. The Pro plan is a{' '}
               <strong>one-time {PRO_PRICE} per event</strong> purchase that unlocks unlimited routes and
-              points of interest, removes the footer, and enables Pro-only features like live
-              tracking. Pro is associated with a single event and is not transferable to other
-              events.
+              points of interest, removes the footer, and enables Pro-only features like
+              live volunteer status and the Event Ops Center. Pro is associated with a single event
+              and is not transferable to other events.
             </p>
             <p>
               Pricing and features may change. We'll give reasonable notice for material changes
