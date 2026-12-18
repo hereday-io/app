@@ -32,10 +32,10 @@ const generalFaqs: FaqItem[] = [
   {
     q: 'Do I need to download anything?',
     aText:
-      "No. Hereday is entirely web-based — the editor, the public page, and live tracking all work in a browser. Participants and spectators don't need to install anything either.",
+      "No. Hereday is entirely web-based — the editor, the public page, and the volunteer tools all work in a browser. Participants and spectators don't need to install anything either.",
     a: (
       <p>
-        No. Hereday is entirely web-based — the editor, the public page, and live tracking all
+        No. Hereday is entirely web-based — the editor, the public page, and the volunteer tools all
         work in a browser. Participants and spectators don't need to install anything either.
       </p>
     ),
@@ -262,7 +262,7 @@ const Faq = () => {
   useSeoMeta({
     title: 'Hereday FAQ — Event Map Maker Help & Pricing Questions',
     description:
-      'Answers to common questions about Hereday — the event map maker for race directors. Pricing, live tracking, route editing, refunds, and more.',
+      'Answers to common questions about Hereday — the event map maker for race directors. Pricing, Pro features, route editing, refunds, and more.',
     canonicalPath: '/faq',
   });
 

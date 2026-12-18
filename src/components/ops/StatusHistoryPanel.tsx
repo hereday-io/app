@@ -4,7 +4,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { supabase } from '@/integrations/supabase/client';
 import { poiTone } from '@/lib/pois';
 import { STATUS_DOT_COLORS } from '@/lib/mapMarkers';
+import { unwrap } from '@/lib/unwrap';
+import { userFacingError } from '@/lib/userFacingError';
 import type { PoiStatusState } from '@/types/mapEditor';
+import { PanelLoadError } from './GatingScreens';
 import { type OpsEvent, STATUS_LABEL } from './shared';
 
 interface StatusHistoryRow {
@@ -18,21 +21,25 @@ interface StatusHistoryRow {
 
 const StatusHistoryPanel = ({ event }: { event: OpsEvent }) => {
   const [rows, setRows] = useState<StatusHistoryRow[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
 
   const fetchRows = useCallback(async () => {
-    const { data, error } = await supabase
-      .from('poi_status_history')
-      .select('id, poi_id, state, note, updated_by_name, created_at')
-      .eq('event_id', event.id)
-      .order('created_at', { ascending: false })
-      .limit(100);
-    if (error) {
-      console.warn('[OpsCenter] history fetch failed', error);
-      setRows([]);
-      return;
+    try {
+      const data = unwrap(
+        await supabase
+          .from('poi_status_history')
+          .select('id, poi_id, state, note, updated_by_name, created_at')
+          .eq('event_id', event.id)
+          .order('created_at', { ascending: false })
+          .limit(100),
+      );
+      setRows((data ?? []) as StatusHistoryRow[]);
+      setLoadError(null);
+    } catch (err) {
+      // Keep any rows already on screen; they're still the best we have.
+      setLoadError(userFacingError(err, { action: 'load status history', logLabel: 'OpsCenter history' }).description);
     }
-    setRows((data ?? []) as StatusHistoryRow[]);
   }, [event.id]);
 
   useEffect(() => {
@@ -64,6 +71,13 @@ const StatusHistoryPanel = ({ event }: { event: OpsEvent }) => {
   const total = rows?.length ?? 0;
   const hiddenDays = grouped.length - visible.length;
 
+  if (loadError && !rows?.length) {
+    return (
+      <section className="rounded-[14px] border border-border bg-card p-5" style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.03)' }}>
+        <PanelLoadError title="Couldn't load status history" message={loadError} onRetry={fetchRows} />
+      </section>
+    );
+  }
   if (rows === null) {
     return (
       <section className="rounded-[14px] border border-border bg-card p-5" style={{ boxShadow: '0 1px 2px rgba(0,0,0,0.03)' }}>
@@ -89,6 +103,15 @@ const StatusHistoryPanel = ({ event }: { event: OpsEvent }) => {
           {total} update{total === 1 ? '' : 's'}
         </span>
       </header>
+      {loadError && (
+        <PanelLoadError
+          inline
+          className="px-5 py-2.5 border-b border-border"
+          title="Couldn't refresh status history"
+          message={`This list may be out of date. ${loadError}`}
+          onRetry={fetchRows}
+        />
+      )}
       <div className="divide-y divide-border">
         {visible.map((group) => (
           <div key={group.dayKey}>

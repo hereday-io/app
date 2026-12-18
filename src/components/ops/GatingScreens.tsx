@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -13,6 +14,7 @@ import UpgradeModal, { PAYMENTS_LIVE } from '@/components/UpgradeModal';
 import ProWaitlistCapture from '@/components/ProWaitlistCapture';
 import { PRO_PRICE } from '@/lib/plans';
 import OpsHeader from './OpsHeader';
+import { cn } from '@/lib/utils';
 import type { OpsEvent } from './shared';
 
 export const LoadErrorState = ({ message, onReload, onBack }: { message: string; onReload: () => void; onBack: () => void }) => (
@@ -35,6 +37,57 @@ export const LoadErrorState = ({ message, onReload, onBack }: { message: string;
     </div>
   </div>
 );
+
+/**
+ * LoadErrorState for a single panel. A blank panel on race day reads as
+ * "no reports yet", so a failed load always says so. `inline` is the slim
+ * version that sits above rows that did load.
+ */
+export const PanelLoadError = ({
+  title,
+  message,
+  onRetry,
+  inline = false,
+  className,
+}: {
+  title: string;
+  message: string;
+  onRetry: () => Promise<void>;
+  inline?: boolean;
+  className?: string;
+}) => {
+  const [retrying, setRetrying] = useState(false);
+
+  const handleRetry = async () => {
+    setRetrying(true);
+    try {
+      await onRetry();
+    } finally {
+      setRetrying(false);
+    }
+  };
+
+  return (
+    <div
+      role="alert"
+      className={cn(inline ? 'flex items-center justify-between gap-3 bg-muted/40' : 'text-center', className)}
+    >
+      <div className="min-w-0">
+        <p className={cn('font-medium text-foreground', inline ? 'text-xs' : 'text-sm')}>{title}</p>
+        <p className="text-xs text-muted-foreground mt-1">{message}</p>
+      </div>
+      <Button
+        variant="outline"
+        size="sm"
+        className={inline ? 'shrink-0' : 'mt-3'}
+        onClick={handleRetry}
+        disabled={retrying}
+      >
+        {retrying ? 'Trying…' : 'Try again'}
+      </Button>
+    </div>
+  );
+};
 
 export const PublishFirstState = ({ event, onBack }: { event: OpsEvent; onBack: () => void }) => {
   const navigate = useNavigate();

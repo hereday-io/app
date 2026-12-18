@@ -48,7 +48,7 @@ export const PAGE_META: Record<string, PageMeta> = {
   faq: {
     title: 'Hereday FAQ — Event Map Maker Help & Pricing Questions',
     description:
-      'Answers to common questions about Hereday — the event map maker for race directors. Pricing, live tracking, route editing, refunds, and more.',
+      'Answers to common questions about Hereday — the event map maker for race directors. Pricing, Pro features, route editing, refunds, and more.',
   },
   'getting-started': {
     title: 'How to Create an Event Map in 5 Minutes | Hereday Getting Started',
