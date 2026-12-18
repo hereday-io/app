@@ -7,6 +7,7 @@ import { FREE_LIMITS, PRO_PRICE } from '@/lib/plans';
 import { supabase } from '@/integrations/supabase/client';
 import { logEvent } from '@/lib/analytics';
 import { reportError } from '@/lib/posthog';
+import { readFunctionError } from '@/lib/userFacingError';
 import ProWaitlistCapture from '@/components/ProWaitlistCapture';
 
 // Flip to true once LLC + bank + Stripe are fully configured. Exported
@@ -70,6 +71,10 @@ const UpgradeModal = ({ open, onClose, trigger = 'manual', eventId, onBeforeRedi
   const copy = TRIGGER_COPY[trigger];
   const [loading, setLoading] = useState(false);
   const [checkoutFailed, setCheckoutFailed] = useState(false);
+  // Which event create-checkout said is already Pro. An id, not a flag:
+  // Billing reuses one modal for every event.
+  const [alreadyProId, setAlreadyProId] = useState<string | null>(null);
+  const alreadyPro = !!eventId && alreadyProId === eventId;
   const navigate = useNavigate();
 
   return (
@@ -99,7 +104,23 @@ const UpgradeModal = ({ open, onClose, trigger = 'manual', eventId, onBeforeRedi
         </div>
 
         {/* TODO: Remove PAYMENTS_LIVE gate once Stripe is fully configured */}
-        {PAYMENTS_LIVE ? (
+        {alreadyPro ? (
+          <div className="flex flex-col gap-3 mt-2">
+            <p role="status" className="text-sm text-foreground text-center">
+              This event is already on Pro, so there's nothing to pay. Reload the page to use it.
+            </p>
+            <Button
+              className="w-full"
+              onClick={async () => {
+                // Same as before checkout: save pending edits before leaving.
+                if (onBeforeRedirect) await onBeforeRedirect();
+                window.location.reload();
+              }}
+            >
+              Reload
+            </Button>
+          </div>
+        ) : PAYMENTS_LIVE ? (
           <div className="flex flex-col gap-2 mt-2">
             <Button
               className="w-full gap-2"
@@ -127,6 +148,14 @@ const UpgradeModal = ({ open, onClose, trigger = 'manual', eventId, onBeforeRedi
                       returnUrl: `${window.location.origin}${returnPath}`,
                     },
                   });
+                  // 409: the event went Pro after this page loaded (paid in
+                  // another tab, or comped). Nothing failed, so it isn't
+                  // reported.
+                  if (error && (await readFunctionError('create-checkout', error)).status === 409) {
+                    setAlreadyProId(eventId);
+                    setLoading(false);
+                    return;
+                  }
                   if (error || !data?.url) {
                     reportError(error ?? new Error('create-checkout returned no url'), {
                       area: 'billing', action: 'create_checkout', hereday_event_id: eventId, trigger,

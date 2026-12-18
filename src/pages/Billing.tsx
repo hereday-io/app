@@ -23,6 +23,7 @@ import { useToast } from '@/hooks/use-toast';
 import { FREE_LIMITS, PRO_PRICE } from '@/lib/plans';
 import UpgradeModal from '@/components/UpgradeModal';
 import StripeWordmark from '@/components/StripeWordmark';
+import { describeReceipt, formatMoney } from '@/lib/billingReceipt';
 import { EventChip } from '@/components/ui/event-chip';
 import { InfoCallout } from '@/components/ui/info-callout';
 import { logEvent } from '@/lib/analytics';
@@ -43,6 +44,7 @@ interface BillingEvent {
   poi_count: number;
   paid_at: string | null;
   stripe_session_id: string | null;
+  stripe_payment_id: string | null;
 }
 
 interface ChargeRow {
@@ -83,17 +85,6 @@ const formatDate = (value: string | null): string => {
   if (!value) return '';
   const d = new Date(value.includes('T') ? value : value + 'T00:00:00');
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-};
-
-const formatMoney = (amountCents: number, currency = 'usd'): string =>
-  new Intl.NumberFormat('en-US', { style: 'currency', currency: currency.toUpperCase() })
-    .format(amountCents / 100);
-
-const shortReceipt = (sessionId: string | null): string => {
-  if (!sessionId) return '';
-  // Compact display id that feels stable to the user — last 5 chars of
-  // the Stripe session id, uppercased, prefixed with `hd_`.
-  return `hd_${sessionId.slice(-5).toUpperCase()}`;
 };
 
 // Tailwind doesn't know about Visa's corporate navy, so render the card
@@ -184,7 +175,7 @@ const Billing = () => {
     try {
       const data = unwrap(await supabase
         .from('events')
-        .select('id, name, city, event_date, status, route_count, poi_count, paid_at, stripe_session_id')
+        .select('id, name, city, event_date, status, route_count, poi_count, paid_at, stripe_session_id, stripe_payment_id')
         .eq('user_id', user.id)
         .order('paid_at', { ascending: false, nullsFirst: false })
         .order('updated_at', { ascending: false }));
@@ -275,9 +266,11 @@ const Billing = () => {
   const paidEvents = events?.filter(isEventPro) ?? [];
   const unlockedCount = paidEvents.length;
   const refundedCount = charges?.filter((c) => c.refunded).length ?? 0;
+  // null while charges load. Counting Pro events at $49 each would be
+  // wrong for comped events and promo codes.
   const lifetimeSpend = charges
     ? charges.reduce((sum, c) => sum + (c.refunded ? 0 : c.amount - c.amount_refunded), 0)
-    : paidEvents.length * 4900; // fallback before Stripe is live
+    : null;
 
   const userInitials = useMemo(() => {
     if (displayName) {
@@ -507,7 +500,7 @@ const Billing = () => {
                 className="font-display font-bold text-[32px] leading-none tracking-tight text-foreground"
                 style={{ fontVariantNumeric: 'tabular-nums' }}
               >
-                {formatMoney(lifetimeSpend)}
+                {lifetimeSpend === null ? '…' : formatMoney(lifetimeSpend)}
               </div>
               <p className="text-[12.5px] text-muted-foreground mt-1.5 mb-3.5">
                 Across {unlockedCount} unlocked event{unlockedCount === 1 ? '' : 's'}. You'll never be
@@ -854,14 +847,7 @@ const EventRow = ({
   const markersLeft = FREE_LIMITS.markers - event.poi_count;
   const showMarkerWarning = !isPro && markersLeft > 0 && markersLeft <= 8;
 
-  const receiptLabel = charge
-    ? `Receipt ${shortReceipt(event.stripe_session_id || charge.id)} · ${formatMoney(
-        charge.amount - charge.amount_refunded,
-        charge.currency,
-      )}`
-    : event.stripe_session_id
-      ? `Receipt ${shortReceipt(event.stripe_session_id)} · $49.00`
-      : 'Receipt pending';
+  const receipt = describeReceipt(event, charge);
 
   return (
     <div className="relative flex flex-wrap items-stretch border-b border-border last:border-b-0 sm:grid sm:grid-cols-[4px_minmax(0,1fr)_auto_auto] sm:flex-nowrap">
@@ -907,7 +893,7 @@ const EventRow = ({
             <div className="font-display font-semibold text-[13px] text-foreground">
               Unlocked {formatDate(event.paid_at)}
             </div>
-            <div className="text-[11.5px] text-muted-foreground">{receiptLabel}</div>
+            <div className="text-[11.5px] text-muted-foreground">{receipt.label}</div>
           </>
         ) : (
           <>
@@ -924,10 +910,12 @@ const EventRow = ({
       {/* Action column — wraps to its own row on mobile */}
       <div className="w-full sm:w-auto px-5 pb-4 sm:py-4 sm:pl-2 flex items-center">
         {isPro ? (
-          <Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={onReceipt}>
-            <Download className="h-3 w-3 text-muted-foreground" />
-            Receipt
-          </Button>
+          receipt.hasReceipt && (
+            <Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={onReceipt}>
+              <Download className="h-3 w-3 text-muted-foreground" />
+              Receipt
+            </Button>
+          )
         ) : (
           <Button size="sm" className="h-8 gap-1.5 whitespace-nowrap" onClick={onUnlock}>
             <Crown className="h-3 w-3" />
@@ -967,7 +955,7 @@ const PurchaseHistoryPanel = ({
         <div className="px-5 py-6"><Skeleton className="h-10 w-full" /></div>
       ) : charges.length === 0 ? (
         <div className="px-5 py-6 text-[13px] text-muted-foreground">
-          No purchases yet — your first event is on the house.
+          No purchases yet. When you pay to unlock Pro for an event, the receipt shows up here.
         </div>
       ) : (
         <div>

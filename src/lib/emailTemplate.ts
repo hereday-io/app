@@ -13,12 +13,18 @@
  * blow up email size and create preview/actual drift. Keep it tight.
  */
 
+/** Why this person is on the list. It decides the footer's reason line:
+ *  subscribers signed up themselves, volunteers are on the organizer's
+ *  roster and may never have signed up for anything. */
+export type EmailAudience = 'subscriber' | 'volunteer';
+
 export interface EmailTemplateInput {
   eventName: string;
   subject: string;
   bodyMarkdown: string;
   unsubscribeUrl: string;
   organizerName: string | null;
+  audience: EmailAudience;
 }
 
 /* ------------------------------------------------------------------ */
@@ -69,6 +75,13 @@ export function markdownToHtml(md: string): string {
 /*  Full email HTML                                                    */
 /* ------------------------------------------------------------------ */
 
+/** `eventName` goes in as given: the HTML version passes it escaped. */
+function reasonLine(audience: EmailAudience, eventName: string): string {
+  return audience === 'volunteer'
+    ? `You're receiving this because the organizer of ${eventName} listed you as a volunteer on Hereday.`
+    : `You're receiving this because you signed up for updates about ${eventName} on Hereday.`;
+}
+
 export function renderOrganizerEmailHtml(input: EmailTemplateInput): string {
   const bodyHtml = markdownToHtml(input.bodyMarkdown || '');
   const safeEventName = escapeHtml(input.eventName);
@@ -110,7 +123,7 @@ export function renderOrganizerEmailHtml(input: EmailTemplateInput): string {
             <tr>
               <td style="padding:16px 32px 24px;border-top:1px solid #F3F4F6;">
                 <p style="margin:0 0 6px;font-size:12px;line-height:1.6;color:#9CA3AF;">
-                  You're receiving this because you signed up for updates about ${safeEventName} on Hereday.
+                  ${reasonLine(input.audience, safeEventName)}
                 </p>
                 <p style="margin:0;font-size:12px;line-height:1.6;color:#9CA3AF;">
                   <a href="${unsubscribeHref}" style="color:#9CA3AF;text-decoration:underline;">Unsubscribe</a> from ${safeEventName} updates.
@@ -147,7 +160,7 @@ export function renderOrganizerEmailText(input: EmailTemplateInput): string {
   }
   lines.push('');
   lines.push('---');
-  lines.push(`You're receiving this because you signed up for updates about ${input.eventName} on Hereday.`);
+  lines.push(reasonLine(input.audience, input.eventName));
   lines.push(`Unsubscribe: ${input.unsubscribeUrl}`);
   return lines.join('\n');
 }
