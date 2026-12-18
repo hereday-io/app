@@ -117,6 +117,7 @@ const SignupsPanel = ({ onOpenDeal }: { onOpenDeal: (slug: string) => void }) =>
                 <span className="text-[11.5px] text-muted-foreground">
                   joined {fmtShort(s.signed_up_at)}
                   {sourceLabel(s)}
+                  {s.email_opted_out_at && <span className="text-amber-700"> · unsubscribed</span>}
                 </span>
               </div>
               {s.suggestions.length > 0 && scope !== 'staff_maps' && (

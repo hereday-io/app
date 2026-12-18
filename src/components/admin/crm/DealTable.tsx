@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Check } from 'lucide-react';
 import { dealPath } from '@/lib/crm/links';
+import { canEmail } from '@/lib/crm/optOut';
 import { raceCountdown } from '@/lib/crm/pipeline';
 import { CONCERN_SHORT, FIT_FLAG_LABELS, fitConcerns } from '@/lib/crm/vocab';
 import type { Deal } from '@/lib/crm/types';
@@ -118,8 +119,8 @@ const DealTable = ({ deals, onOpen }: DealTableProps) => (
               </span>
             </td>
             <td className="py-2.5 pr-3">
-              <StageBadge stage={d.effective_stage} outcome={d.outcome} dnc={d.is_dnc} />
-              {d.has_draft && d.stage === 'new' && (
+              <StageBadge stage={d.effective_stage} outcome={d.outcome} dnc={d.is_dnc} unsubscribed={!!d.email_opted_out_at} />
+              {d.has_draft && d.stage === 'new' && canEmail(d) && (
                 <span className="block text-[11px] text-primary mt-0.5 whitespace-nowrap">draft ready</span>
               )}
               <Concerns deal={d} />

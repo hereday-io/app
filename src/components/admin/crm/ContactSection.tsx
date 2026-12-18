@@ -9,6 +9,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useCrmAction } from '@/hooks/crm/useCrm';
 import type { DealDetail } from '@/lib/crm/types';
 import { fmtDate } from '@/lib/crm/format';
+import { canEmail } from '@/lib/crm/optOut';
 import LinkedText from './LinkedText';
 
 const URL_RE = /^https?:\/\/\S+$/i;
@@ -136,7 +137,11 @@ const ContactSection = ({ detail }: { detail: DealDetail }) => {
             )}
             {c.email && (
               <div>
-                <CopyRow label="Email" value={c.email} href={`mailto:${c.email}`} />
+                <CopyRow
+                  label={canEmail(detail.deal) ? 'Email' : "Email (don't write to it)"}
+                  value={c.email}
+                  href={canEmail(detail.deal) ? `mailto:${c.email}` : undefined}
+                />
                 <Source value={c.email_source} />
               </div>
             )}

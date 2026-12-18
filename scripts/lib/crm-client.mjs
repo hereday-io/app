@@ -185,6 +185,7 @@ export async function legacyRows({ mine = false, includeClosed = true, client = 
       objection: d.objection ?? '',
       effective_stage: d.effective_stage,
       is_dnc: d.is_dnc,
+      email_opted_out_at: d.email_opted_out_at ?? null,
       deal_id: d.id,
     }));
 }

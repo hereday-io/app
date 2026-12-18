@@ -251,6 +251,8 @@ export function screenRace({ race_name, race_date }, { deals = [], rejected = []
   if (burned) return `An earlier edition (${burned.slug}) closed as ${burned.outcome}.`;
   const dnc = deals.find((d) => raceKey(d.race_name) === key && d.is_dnc);
   if (dnc) return `Do not contact (${dnc.slug}).`;
+  const unsubscribed = deals.find((d) => raceKey(d.race_name) === key && d.email_opted_out_at);
+  if (unsubscribed) return `Unsubscribed from our emails (${unsubscribed.slug}).`;
 
   const r = rejected.find((x) => raceKey(x.race_key ?? x.race_name) === key && (x.year == null || year === null || x.year === year));
   if (r) return `Rejected on ${r.on ?? '?'}: ${r.reason}`;
