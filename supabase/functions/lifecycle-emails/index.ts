@@ -12,16 +12,21 @@
 //   overview  admin: settings, the next run's emails fully rendered, and
 //             the recent log.
 //   settings  admin: { mode?, postal_address?, feedback_url? }
-//   test      admin: every email (or { keys }) rendered with sample data
-//             and sent to the admin's own address, subject "[Test] …".
-//             Logs nothing, works in any mode.
+//   test      admin: every email version (or { variants }) rendered with
+//             sample data and sent to the admin's own address, subject
+//             "[Test] …". With { draft: { variant, fields } } it sends that
+//             one version with unsaved edits. Logs nothing, works in any mode.
+//   template_save     admin: { variant, fields } saves edited words, or
+//             { variant, fields: null } goes back to the built-in words.
+//   template_history  admin: { variant } its saved versions, newest first.
 //
 // Deployed with verify_jwt = false: the cron call carries no JWT. Admin
 // actions check the caller's JWT and profiles.is_admin themselves.
 //
 // Secrets: RESEND_API_KEY and UNSUBSCRIBE_HMAC_SECRET (both already set
 // for send-event-update). Sender, postal address and mode live in the
-// lifecycle_email_settings row, edited from /admin/emails.
+// lifecycle_email_settings row, edited from /admin/emails. Edited words
+// live in lifecycle_email_templates (newest row per variant).
 
 import { requireAdmin } from "../_shared/adminAuth.ts";
 import { getServiceClient } from "../_shared/db.ts";
@@ -29,14 +34,19 @@ import { corsHeaders, json } from "../_shared/http.ts";
 import { reportError } from "../_shared/report.ts";
 import { signUnsubscribeToken } from "../_shared/unsubscribeToken.ts";
 import {
-  LIFECYCLE_KEYS,
   LIFECYCLE_LABELS,
   type LifecycleCandidate,
-  type LifecycleKey,
   type RenderedEmail,
+  type TemplateFields,
+  type TemplateOverrides,
+  VARIANT_IDS,
+  type VariantId,
+  checkTemplate,
   chicagoToday,
+  defaultTemplate,
+  isVariantId,
   renderLifecycleEmail,
-  sampleCandidates,
+  sampleCandidate,
 } from "./copy.ts";
 
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
@@ -70,12 +80,57 @@ async function loadCandidates(service: Service, simulate: boolean): Promise<Life
   return (data ?? []) as LifecycleCandidate[];
 }
 
+interface SavedTemplate {
+  fields: Partial<TemplateFields>;
+  saved_at: string;
+}
+
+/** The newest saved row per variant; a NULL row means "built-in words". */
+async function loadTemplates(service: Service): Promise<Record<string, SavedTemplate>> {
+  const { data, error } = await service
+    .from("lifecycle_email_templates")
+    .select("variant, fields, created_at")
+    .order("id", { ascending: false })
+    .limit(2000);
+  if (error) throw new Error(`templates: ${error.message}`);
+  const current: Record<string, SavedTemplate> = {};
+  const seen = new Set<string>();
+  for (const row of data ?? []) {
+    if (seen.has(row.variant)) continue;
+    seen.add(row.variant);
+    if (row.fields) current[row.variant] = { fields: row.fields as Partial<TemplateFields>, saved_at: row.created_at };
+  }
+  return current;
+}
+
+const overridesOf = (saved: Record<string, SavedTemplate>): TemplateOverrides =>
+  Object.fromEntries(Object.entries(saved).map(([k, v]) => [k, v.fields])) as TemplateOverrides;
+
+/** Only the known text fields, so nothing else can be stored or rendered. */
+function cleanFields(raw: unknown): Partial<TemplateFields> | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const out: Partial<TemplateFields> = {};
+  for (const k of ["subject", "preheader", "body", "button", "link"] as const) {
+    const v = (raw as Record<string, unknown>)[k];
+    if (typeof v === "string") out[k] = v.replace(/\r\n?/g, "\n");
+  }
+  return out;
+}
+
+// Resend's default limit is a few requests a second; stay under it.
+const SEND_GAP_MS = 600;
+const pause = () => new Promise((r) => setTimeout(r, SEND_GAP_MS));
+
 interface Prepared {
   email: RenderedEmail;
   oneClickUrl: string;
 }
 
-async function prepare(c: LifecycleCandidate, settings: Settings): Promise<Prepared> {
+async function prepare(
+  c: LifecycleCandidate,
+  settings: Settings,
+  templates: TemplateOverrides,
+): Promise<Prepared> {
   const token = await signUnsubscribeToken({ a: "o", e: c.event_id, i: c.user_id });
   const email = renderLifecycleEmail(c, {
     baseUrl: PUBLIC_BASE_URL,
@@ -84,6 +139,7 @@ async function prepare(c: LifecycleCandidate, settings: Settings): Promise<Prepa
     postalAddress: settings.postal_address,
     feedbackUrl: settings.feedback_url,
     replyTo: settings.reply_to,
+    templates,
   });
   // RFC 8058 one-click goes straight to the unsubscribe function, which
   // accepts a POST with the token in the path.
@@ -131,6 +187,7 @@ async function run(service: Service, trigger: "cron" | "admin") {
 
   const simulate = settings.mode === "dry_run";
   const candidates = await loadCandidates(service, simulate);
+  const templates = overridesOf(await loadTemplates(service));
   let logged = 0;
   let sent = 0;
   let failed = 0;
@@ -138,7 +195,7 @@ async function run(service: Service, trigger: "cron" | "admin") {
   for (const c of candidates) {
     let prepared: Prepared;
     try {
-      prepared = await prepare(c, settings);
+      prepared = await prepare(c, settings, templates);
     } catch (e) {
       failed++;
       console.error("[lifecycle-emails] render failed", c.email_key, c.event_id, e);
@@ -171,6 +228,7 @@ async function run(service: Service, trigger: "cron" | "admin") {
       continue;
     }
 
+    if (sent + failed > 0) await pause();
     const result = await sendViaResend(settings, c.email, prepared, {
       idempotencyKey: `lc-${c.event_id}-${c.email_key}`,
     });
@@ -199,28 +257,18 @@ async function run(service: Service, trigger: "cron" | "admin") {
   return { mode: settings.mode, trigger, candidates: candidates.length, logged, sent, failed };
 }
 
-async function overview(service: Service, admin: { userId: string; email: string | null }) {
+async function overview(service: Service) {
   const settings = await loadSettings(service);
-  // Every email with sample data, for the "how do they look" gallery.
-  const samples = [];
-  for (const c of sampleCandidates(admin.email ?? "kevin@hereday.io", chicagoToday())) {
-    const p = await prepare({ ...c, user_id: admin.userId }, settings);
-    samples.push({
-      email_key: c.email_key,
-      label: LIFECYCLE_LABELS[c.email_key],
-      subject: p.email.subject,
-      preheader: p.email.preheader,
-      html: p.email.html,
-      text: p.email.text,
-    });
-  }
+  const saved = await loadTemplates(service);
+  const templates = overridesOf(saved);
   // Preview what the next run would do in the current mode.
   const candidates = await loadCandidates(service, settings.mode !== "live");
   const upcoming = [];
   for (const c of candidates) {
-    const p = await prepare(c, settings);
+    const p = await prepare(c, settings, templates);
     upcoming.push({
       email_key: c.email_key,
+      variant: p.email.variant,
       label: LIFECYCLE_LABELS[c.email_key],
       to: c.email,
       event_id: c.event_id,
@@ -242,7 +290,7 @@ async function overview(service: Service, admin: { userId: string; email: string
     settings,
     resend_configured: Boolean(RESEND_API_KEY),
     labels: LIFECYCLE_LABELS,
-    samples,
+    templates: saved,
     upcoming,
     recent: recent ?? [],
   };
@@ -279,22 +327,75 @@ async function updateSettings(service: Service, userId: string, body: Record<str
   return { settings: data };
 }
 
-async function sendTests(service: Service, admin: { userId: string; email: string | null }, keys: unknown) {
+async function sendTests(
+  service: Service,
+  admin: { userId: string; email: string | null },
+  body: Record<string, unknown>,
+) {
   if (!admin.email) return { error: "Your account has no email address", status: 400 };
   const settings = await loadSettings(service);
-  const wanted = Array.isArray(keys) && keys.length
-    ? LIFECYCLE_KEYS.filter((k) => (keys as string[]).includes(k))
-    : LIFECYCLE_KEYS;
-  const samples = sampleCandidates(admin.email, chicagoToday())
-    .filter((c) => wanted.includes(c.email_key))
-    .map((c) => ({ ...c, user_id: admin.userId }));
-  const results: Array<{ key: LifecycleKey; ok: boolean; detail?: string }> = [];
-  for (const c of samples) {
-    const p = await prepare(c, settings);
+  const templates = overridesOf(await loadTemplates(service));
+
+  let wanted: VariantId[] = VARIANT_IDS;
+  const draft = body.draft as { variant?: unknown; fields?: unknown } | undefined;
+  if (draft) {
+    // One version, with edits that aren't saved yet.
+    if (!isVariantId(draft.variant)) return { error: "Unknown email", status: 400 };
+    const fields = { ...defaultTemplate(draft.variant), ...cleanFields(draft.fields) };
+    const check = checkTemplate(draft.variant, fields);
+    if (check.errors.length) return { error: check.errors[0], status: 400 };
+    templates[draft.variant] = fields;
+    wanted = [draft.variant];
+  } else if (Array.isArray(body.variants) && body.variants.length) {
+    wanted = VARIANT_IDS.filter((id) => (body.variants as unknown[]).includes(id));
+  }
+
+  const today = chicagoToday();
+  const results: Array<{ variant: VariantId; ok: boolean; detail?: string }> = [];
+  for (const id of wanted) {
+    if (results.length) await pause();
+    const p = await prepare({ ...sampleCandidate(id, admin.email, today), user_id: admin.userId }, settings, templates);
     const r = await sendViaResend(settings, admin.email, p, { subjectPrefix: "[Test] " });
-    results.push(r.ok ? { key: c.email_key, ok: true } : { key: c.email_key, ok: false, detail: r.detail });
+    results.push(r.ok ? { variant: id, ok: true } : { variant: id, ok: false, detail: r.detail });
   }
   return { to: admin.email, results };
+}
+
+async function saveTemplate(service: Service, userId: string, body: Record<string, unknown>) {
+  if (!isVariantId(body.variant)) return { error: "Unknown email", status: 400 };
+  const variant = body.variant;
+  let fields: TemplateFields | null = null;
+  if (body.fields !== null) {
+    const cleaned = cleanFields(body.fields);
+    if (!cleaned) return { error: "fields must be an object, or null to reset", status: 400 };
+    const defaults = defaultTemplate(variant);
+    const edited: TemplateFields = { ...defaults, ...cleaned };
+    const check = checkTemplate(variant, edited);
+    if (check.errors.length) return { error: check.errors.join(" "), status: 400 };
+    // Saving the built-in words is the same as a reset.
+    const same = (Object.keys(defaults) as Array<keyof TemplateFields>)
+      .every((k) => (edited[k] ?? "") === (defaults[k] ?? ""));
+    fields = same ? null : edited;
+  }
+  const { data, error } = await service
+    .from("lifecycle_email_templates")
+    .insert({ variant, fields, created_by: userId })
+    .select("variant, fields, created_at")
+    .single();
+  if (error) return { error: error.message, status: 500 };
+  return { variant: data.variant, fields: data.fields, saved_at: data.created_at };
+}
+
+async function templateHistory(service: Service, body: Record<string, unknown>) {
+  if (!isVariantId(body.variant)) return { error: "Unknown email", status: 400 };
+  const { data, error } = await service
+    .from("lifecycle_email_templates")
+    .select("id, fields, created_at")
+    .eq("variant", body.variant)
+    .order("id", { ascending: false })
+    .limit(30);
+  if (error) return { error: error.message, status: 500 };
+  return { variant: body.variant, versions: data ?? [] };
 }
 
 Deno.serve(async (req) => {
@@ -328,13 +429,21 @@ Deno.serve(async (req) => {
       case "run":
         return json(await run(service, "admin"), 200, req);
       case "overview":
-        return json(await overview(service, admin), 200, req);
+        return json(await overview(service), 200, req);
       case "settings": {
         const r = await updateSettings(service, admin.userId, body);
         return "error" in r ? json({ error: r.error }, r.status, req) : json(r, 200, req);
       }
       case "test": {
-        const r = await sendTests(service, admin, body.keys);
+        const r = await sendTests(service, admin, body);
+        return "error" in r ? json({ error: r.error }, r.status, req) : json(r, 200, req);
+      }
+      case "template_save": {
+        const r = await saveTemplate(service, admin.userId, body);
+        return "error" in r ? json({ error: r.error }, r.status, req) : json(r, 200, req);
+      }
+      case "template_history": {
+        const r = await templateHistory(service, body);
         return "error" in r ? json({ error: r.error }, r.status, req) : json(r, 200, req);
       }
       default:

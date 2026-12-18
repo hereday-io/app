@@ -5,6 +5,13 @@
 import { describe, expect, it } from "vitest";
 import {
   LIFECYCLE_KEYS,
+  LIFECYCLE_VARIANTS,
+  VARIANT_IDS,
+  checkTemplate,
+  defaultTemplate,
+  resolveTemplate,
+  sampleCandidate,
+  variantFor,
   type LifecycleCandidate,
   type RenderContext,
   chicagoToday,
@@ -91,8 +98,10 @@ describe("every email", () => {
     expect(r.html).toContain("&lt;b&gt;Trot&lt;/b&gt;");
   });
 
-  it("covers all nine keys", () => {
-    expect(sampleCandidates("k@x.io", TODAY).map((c) => c.email_key)).toEqual(LIFECYCLE_KEYS);
+  it("covers every key, and every sample lands on its own variant", () => {
+    const samples = sampleCandidates("k@x.io", TODAY);
+    expect(new Set(samples.map((c) => c.email_key))).toEqual(new Set(LIFECYCLE_KEYS));
+    for (const id of VARIANT_IDS) expect(variantFor(sampleCandidate(id, "k@x.io", TODAY))).toBe(id);
   });
 
   it("tags every hereday link with its email key", () => {
@@ -231,5 +240,108 @@ describe("escaping", () => {
   it("a race name can't smuggle in a link", () => {
     const r = renderLifecycleEmail(cand({ event_name: "[click](https://evil.example)" }), ctx);
     expect(r.html).not.toContain('href="https://evil.example"');
+  });
+});
+
+describe("templates", () => {
+  const nudge = cand({ email_key: "publish_nudge", event_date: "2026-12-22" });
+
+  it("every built-in template passes its own check", () => {
+    for (const v of LIFECYCLE_VARIANTS) {
+      expect(checkTemplate(v.id, v.defaults), v.id).toEqual({ errors: [], warnings: [] });
+    }
+  });
+
+  it("uses a saved edit, with placeholders filled in", () => {
+    const r = renderLifecycleEmail(nudge, {
+      ...ctx,
+      templates: {
+        publish_nudge: {
+          ...defaultTemplate("publish_nudge"),
+          subject: "{{race}} is {{days_until}}",
+          body: "Hey, **{{race}}** is on {{race_day}}.\n\n- one\n- two",
+          button: "Go publish",
+        },
+      },
+    });
+    expect(r.subject).toBe("Lakeside 10K is in 5 days");
+    expect(r.text).toContain("Hey, Lakeside 10K is on Tuesday, December 22.");
+    expect(r.html).toContain("<ul");
+    expect(r.text).toContain("Go publish: https://hereday.io/editor?id=e1&src=lc_publish_nudge");
+  });
+
+  it("keeps the old words when a saved edit is broken", () => {
+    const r = renderLifecycleEmail(nudge, {
+      ...ctx,
+      templates: { publish_nudge: { ...defaultTemplate("publish_nudge"), subject: "{{nope}} hi" } },
+    });
+    expect(r.subject).toBe("Lakeside 10K is Tuesday. Your map isn't live yet");
+    expect(resolveTemplate("publish_nudge", { publish_nudge: { subject: "{{nope}}" } }).custom).toBe(false);
+  });
+
+  it("sections show or hide on whether there are views", () => {
+    const templates = {
+      "race_week.free": {
+        ...defaultTemplate("race_week.free"),
+        subject: "{{#views}}Seen {{views}}{{/views}}{{^views}}Not seen yet{{/views}}: {{race}}",
+      },
+    };
+    const seen = renderLifecycleEmail(cand({ email_key: "race_week", event_date: "2026-12-22", view_count: 3 }), { ...ctx, templates });
+    const unseen = renderLifecycleEmail(cand({ email_key: "race_week", event_date: "2026-12-22" }), { ...ctx, templates });
+    expect(seen.subject).toBe("Seen 3 times: Lakeside 10K");
+    expect(unseen.subject).toBe("Not seen yet: Lakeside 10K");
+  });
+
+  it("a race named like a placeholder stays text", () => {
+    const r = renderLifecycleEmail(cand({ email_key: "race_week", event_date: "2026-12-22", event_name: "{{views}} Run" }), ctx);
+    expect(r.subject).toBe("Race week for {{views}} Run: a quick checklist");
+  });
+
+  it("link placeholders become real links", () => {
+    const r = renderLifecycleEmail(cand({ email_key: "race_week", event_date: "2026-12-22" }), ctx);
+    expect(r.html).toContain('href="https://hereday.io/pro?src=lc_race_week"');
+  });
+
+  describe("checkTemplate", () => {
+    const base = defaultTemplate("race_week.free");
+    const errors = (patch: Partial<typeof base>, id: Parameters<typeof checkTemplate>[0] = "race_week.free") =>
+      checkTemplate(id, { ...base, ...patch }).errors;
+
+    it("refuses a placeholder the email doesn't have", () => {
+      expect(errors({ subject: "Hi {{next_year}}" })[0]).toContain("{{next_year}} isn't available");
+      expect(errors({ subject: "Hi {{rce}}" })[0]).toContain("{{rce}} isn't available");
+    });
+    it("refuses an optional placeholder outside its section", () => {
+      expect(errors({ preheader: "Opened {{views}}" })[0]).toContain("Put it inside {{#views}}");
+    });
+    it("refuses unbalanced sections and stray braces", () => {
+      expect(errors({ preheader: "{{#views}}x" })[0]).toContain("never closed");
+      expect(errors({ preheader: "x{{/views}}" })[0]).toContain("doesn't close");
+      expect(errors({ subject: "{{race} week" })[0]).toContain("stray");
+    });
+    it("refuses sections on placeholders that always have a value", () => {
+      expect(errors({ subject: "{{#race}}x{{/race}}" })[0]).toContain("always has a value");
+    });
+    it("refuses empty required fields and multi-line subjects", () => {
+      expect(errors({ subject: " " })).toContain("Subject can't be empty.");
+      expect(errors({ button: "" })).toContain("Button can't be empty.");
+      expect(errors({ subject: "a\nb" })).toContain("Subject has to be one line.");
+      expect(errors({ preheader: "" })).toEqual([]);
+    });
+    it("only allows https links or link placeholders", () => {
+      expect(errors({ body: "See [this](http://x.example)" })[0]).toContain("https://");
+      expect(errors({ body: "See [this]({{race}})" })[0]).toContain("https://");
+      expect(errors({ body: "See [this](https://x.example) and [Pro]({{pro_url}}) for {{race}}" })).toEqual([]);
+    });
+    it("warns, without blocking, when the race isn't named", () => {
+      const r = checkTemplate("race_week.free", { ...base, subject: "Race week", body: "Good luck." });
+      expect(r.errors).toEqual([]);
+      expect(r.warnings).toHaveLength(1);
+    });
+    it("checks the form-link text only where there is one", () => {
+      expect(checkTemplate("post_race.views", { ...defaultTemplate("post_race.views"), link: "" }).errors)
+        .toContain("Form link text can't be empty.");
+      expect(errors({ link: "" })).toEqual([]);
+    });
   });
 });

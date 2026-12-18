@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronRight, Loader2, Mail, Play, RefreshCw, Send } from 'lucide-react';
+import { ChevronRight, Eye, Loader2, Mail, Pencil, Play, RefreshCw, Send } from 'lucide-react';
 import AdminHeader from '@/components/admin/AdminHeader';
 import AdminRouteGuard from '@/components/admin/AdminRouteGuard';
 import { EmptyRow, SectionCard } from '@/components/admin/AdminStats';
+import TemplateEditor from '@/components/admin/emails/TemplateEditor';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -28,6 +29,14 @@ import {
   type LifecycleMode,
   type RenderedLifecycleEmail,
 } from '@/hooks/useLifecycleEmails';
+import { renderSample } from '@/lib/lifecyclePreview';
+import {
+  LIFECYCLE_KEYS,
+  LIFECYCLE_LABELS,
+  LIFECYCLE_VARIANTS,
+  type TemplateOverrides,
+  type VariantId,
+} from '@/lib/lifecycleTemplates';
 import { cn } from '@/lib/utils';
 
 /**
@@ -64,12 +73,14 @@ function fmtDay(day: string | null): string {
   return new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 }
 
+type PreviewEmail = Pick<RenderedLifecycleEmail, 'subject' | 'preheader' | 'html' | 'text'>;
+
 const EmailPreviewDialog = ({
   email,
   meta,
   onClose,
 }: {
-  email: RenderedLifecycleEmail | null;
+  email: PreviewEmail | null;
   meta?: string;
   onClose: () => void;
 }) => (
@@ -117,7 +128,8 @@ const AdminEmailsInner = () => {
   const [running, setRunning] = useState(false);
   const [testing, setTesting] = useState(false);
   const [confirmLive, setConfirmLive] = useState(false);
-  const [preview, setPreview] = useState<{ email: RenderedLifecycleEmail; meta?: string } | null>(null);
+  const [preview, setPreview] = useState<{ email: PreviewEmail; meta?: string } | null>(null);
+  const [editing, setEditing] = useState<VariantId | null>(null);
 
   useEffect(() => {
     if (!data) return;
@@ -126,6 +138,18 @@ const AdminEmailsInner = () => {
   }, [data]);
 
   const settings = data?.settings;
+
+  // Every version rendered in the browser with sample data and any saved
+  // edits, by the same code that sends.
+  const samples = useMemo(() => {
+    if (!data) return null;
+    const templates = Object.fromEntries(
+      Object.entries(data.templates).map(([k, v]) => [k, v?.fields]),
+    ) as TemplateOverrides;
+    return Object.fromEntries(
+      LIFECYCLE_VARIANTS.map((v) => [v.id, renderSample(v.id, data.settings, templates)]),
+    ) as Record<VariantId, ReturnType<typeof renderSample>>;
+  }, [data]);
   const dirty = !!settings &&
     (postal.trim() !== (settings.postal_address ?? '') || feedback.trim() !== (settings.feedback_url ?? ''));
 
@@ -229,7 +253,7 @@ const AdminEmailsInner = () => {
                 <div className="flex gap-2">
                   <Button variant="outline" size="sm" onClick={() => void sendTests()} disabled={testing || !data.resend_configured} className="gap-1.5">
                     {testing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-                    Send me all 9 as tests
+                    Send me all {LIFECYCLE_VARIANTS.length} as tests
                   </Button>
                   <Button size="sm" onClick={() => void runNow()} disabled={running || settings.mode === 'off'} className="gap-1.5">
                     {running ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
@@ -319,22 +343,58 @@ const AdminEmailsInner = () => {
               )}
             </SectionCard>
 
-            {/* ── All emails ──────────────────────────────────────── */}
-            <SectionCard title="The emails" hint="Each one rendered with sample data. Click to see it as it arrives.">
-              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                {data.samples.map((s) => (
-                  <button
-                    key={s.email_key}
-                    type="button"
-                    onClick={() => setPreview({ email: s, meta: s.label })}
-                    className="text-left rounded-lg border border-border bg-background p-3.5 hover:border-primary/50 hover:shadow-sm transition"
-                  >
-                    <span className="block text-[11.5px] font-semibold uppercase tracking-wide text-muted-foreground mb-1">{s.label}</span>
-                    <span className="block text-[13.5px] font-medium text-foreground leading-snug">{s.subject}</span>
-                    <span className="block text-[12px] text-muted-foreground mt-1 line-clamp-2">{s.preheader}</span>
-                  </button>
-                ))}
-              </div>
+            {/* ── The emails ──────────────────────────────────────── */}
+            <SectionCard
+              title="The emails"
+              hint="Each version shown with sample data. Edit the words; links, layout and the footer stay fixed."
+            >
+              {samples && (
+                <div className="space-y-6">
+                  {LIFECYCLE_KEYS.map((key) => (
+                    <div key={key}>
+                      <h3 className="text-[11.5px] font-semibold uppercase tracking-wide text-muted-foreground mb-1.5">
+                        {LIFECYCLE_LABELS[key]}
+                      </h3>
+                      <div className="divide-y divide-border rounded-lg border border-border bg-background">
+                        {LIFECYCLE_VARIANTS.filter((v) => v.key === key).map((v) => {
+                          const saved = data.templates[v.id];
+                          const sample = samples[v.id];
+                          return (
+                            <div key={v.id} className="flex items-center gap-4 px-3.5 py-3">
+                              <div className="w-[220px] shrink-0">
+                                <span className="block text-[13px] font-medium text-foreground">{v.name}</span>
+                                <span className="block text-[11.5px] text-muted-foreground leading-snug">{v.when}</span>
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <span className="block truncate text-[13.5px] text-foreground">{sample.subject}</span>
+                                <span className="block truncate text-[12px] text-muted-foreground">{sample.preheader}</span>
+                              </div>
+                              {saved && (
+                                <Badge variant="outline" className="shrink-0 border-primary/30 bg-primary/5 text-primary font-medium">
+                                  Edited {fmtDate(saved.saved_at)}
+                                </Badge>
+                              )}
+                              <div className="flex shrink-0 gap-1.5">
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="gap-1.5"
+                                  onClick={() => setPreview({ email: sample, meta: `${LIFECYCLE_LABELS[key]} · ${v.name}` })}
+                                >
+                                  <Eye className="h-3.5 w-3.5" /> Preview
+                                </Button>
+                                <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setEditing(v.id)}>
+                                  <Pencil className="h-3.5 w-3.5" /> Edit
+                                </Button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </SectionCard>
 
             {/* ── Log ─────────────────────────────────────────────── */}
@@ -387,6 +447,16 @@ const AdminEmailsInner = () => {
       </main>
 
       <EmailPreviewDialog email={preview?.email ?? null} meta={preview?.meta} onClose={() => setPreview(null)} />
+
+      {data && (
+        <TemplateEditor
+          variant={LIFECYCLE_VARIANTS.find((v) => v.id === editing) ?? null}
+          saved={editing ? data.templates[editing] : undefined}
+          settings={data.settings}
+          onClose={() => setEditing(null)}
+          onSaved={() => void reload()}
+        />
+      )}
 
       <AlertDialog open={confirmLive} onOpenChange={setConfirmLive}>
         <AlertDialogContent>
