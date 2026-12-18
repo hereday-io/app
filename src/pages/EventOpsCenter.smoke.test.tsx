@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 // Renders the real page and every panel in src/components/ops against a
@@ -9,6 +9,8 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 type Op = { table: string; action: string; payload?: unknown };
 const ops: Op[] = [];
 let tables: Record<string, unknown> = {};
+/** Tables whose selects come back as a Supabase error. */
+const failing = new Set<string>();
 
 vi.mock('@/integrations/supabase/client', () => {
   const builder = (table: string) => {
@@ -21,6 +23,9 @@ vi.mock('@/integrations/supabase/client', () => {
     }
     const settle = () => {
       ops.push({ table, action, payload });
+      if (action === 'select' && failing.has(table)) {
+        return Promise.resolve({ data: null, error: { message: 'upstream timeout', code: '57014' } });
+      }
       return Promise.resolve({ data: action === 'select' ? tables[table] ?? [] : null, error: null });
     };
     b.single = settle;
@@ -71,13 +76,17 @@ const event = {
   volunteer_active_minutes: 60, volunteer_idle_hours: 6,
 };
 
-const renderPage = async (overrides: Partial<Record<keyof typeof event, unknown>> = {}) => {
+const renderPage = async (
+  overrides: Partial<Record<keyof typeof event, unknown>> = {},
+  rows: Record<string, unknown[]> = {},
+) => {
   tables = {
     events: { ...event, ...overrides },
     profiles: { display_name: 'Test Organizer' },
     poi_statuses: [{ event_id: 'evt-1', poi_id: 'w1', state: 'low', note: 'Two jugs left', updated_by_name: 'Sam', updated_at: at }],
     poi_status_history: [{ id: 1, poi_id: 'w1', state: 'low', note: null, updated_by_name: 'Sam', created_at: at }],
     event_subscribers: [{ id: 1, email: 'runner@example.invalid', source: 'public', created_at: at, unsubscribed_at: null }],
+    ...rows,
   };
   const { default: EventOpsCenter } = await import('./EventOpsCenter');
   return render(
@@ -87,7 +96,16 @@ const renderPage = async (overrides: Partial<Record<keyof typeof event, unknown>
   );
 };
 
-beforeEach(() => { ops.length = 0; });
+beforeEach(() => { ops.length = 0; failing.clear(); });
+afterEach(() => { vi.useRealTimers(); });
+
+/** The load-error box with this title, and its retry button. */
+const findLoadError = async (title: string, scope: Pick<typeof screen, 'findByText'> = screen) => {
+  const alert = (await scope.findByText(title)).closest<HTMLElement>('[role="alert"]')!;
+  return { alert, retry: () => fireEvent.click(within(alert).getByRole('button', { name: 'Try again' })) };
+};
+const activityFeed = async () =>
+  within((await screen.findByRole('heading', { name: 'Activity' })).closest('section')!);
 
 describe('EventOpsCenter', () => {
   it('shows every panel for a published Pro event', async () => {
@@ -120,5 +138,103 @@ describe('EventOpsCenter', () => {
   it('asks for a draft to be published first', async () => {
     await renderPage({ status: 'draft' });
     expect(await screen.findByRole('heading', { name: 'Publish this event first' })).toBeTruthy();
+  });
+
+  describe('when a panel fails to load', () => {
+    beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}); });
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it('says status history failed, then shows it on retry', async () => {
+      failing.add('poi_status_history');
+      await renderPage();
+      const { retry } = await findLoadError("Couldn't load status history");
+      expect(screen.queryByRole('heading', { name: 'Status history' })).toBeNull();
+
+      failing.clear();
+      retry();
+      expect(await screen.findByRole('heading', { name: 'Status history' })).toBeTruthy();
+      expect(screen.queryByText("Couldn't load status history")).toBeNull();
+    });
+
+    it('says subscribers failed, then shows them on retry', async () => {
+      failing.add('event_subscribers');
+      await renderPage();
+      // The activity feed uses the same title, so look in the side column.
+      const { retry } = await findLoadError("Couldn't load subscribers", within(await screen.findByRole('complementary')));
+      expect(screen.queryByTitle('runner@example.invalid')).toBeNull();
+
+      failing.clear();
+      retry();
+      expect(await screen.findByTitle('runner@example.invalid')).toBeTruthy();
+    });
+
+    it('lets a retry fail again', async () => {
+      failing.add('poi_status_history');
+      await renderPage();
+      const { alert, retry } = await findLoadError("Couldn't load status history");
+      retry();
+      expect(within(alert).getByRole<HTMLButtonElement>('button', { name: 'Trying…' }).disabled).toBe(true);
+      expect(await within(alert).findByRole('button', { name: 'Try again' })).toBeTruthy();
+    });
+
+    it('shows no error when everything loads empty', async () => {
+      await renderPage({ scouted_pois: [] }, { poi_status_history: [], event_subscribers: [] });
+      expect(await screen.findByText(/No activity yet/)).toBeTruthy();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.queryByRole('heading', { name: 'Status history' })).toBeNull();
+    });
+
+    it.each([
+      { table: 'poi_status_history', title: "Couldn't load status updates", shown: /New subscriber: runner@/, lost: /Sam marked Water One Low/ },
+      { table: 'event_subscribers', title: "Couldn't load subscribers", shown: /Sam marked Water One Low/, lost: /New subscriber: runner@/ },
+    ])('keeps the rest of the activity feed when $table fails', async ({ table, title, shown, lost }) => {
+      failing.add(table);
+      await renderPage();
+      const feed = await activityFeed();
+      expect(await feed.findByText(title)).toBeTruthy();
+      expect(feed.getByText(/This list is incomplete\./)).toBeTruthy();
+      expect(feed.getByText(shown)).toBeTruthy();
+      expect(feed.queryByText(lost)).toBeNull();
+
+      failing.clear();
+      fireEvent.click(feed.getByRole('button', { name: 'Try again' }));
+      expect(await feed.findByText(lost)).toBeTruthy();
+      expect(feed.queryByRole('alert')).toBeNull();
+    });
+
+    it('never calls the activity feed empty when both queries fail', async () => {
+      failing.add('poi_status_history').add('event_subscribers');
+      await renderPage({ scouted_pois: [] });
+      const feed = await activityFeed();
+      expect(await feed.findByText("Couldn't load status updates or subscribers")).toBeTruthy();
+      expect(feed.queryByText(/No activity yet/)).toBeNull();
+    });
+
+    it('keeps rows on screen when a background refresh fails', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await renderPage();
+      const feed = await activityFeed();
+      expect(await feed.findByText(/Sam marked Water One Low/)).toBeTruthy();
+      const history = within((await screen.findByRole('heading', { name: 'Status history' })).closest('section')!);
+
+      failing.add('poi_status_history').add('event_subscribers');
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+
+      expect(history.getByText("Couldn't refresh status history")).toBeTruthy();
+      expect(history.getByText('Water One')).toBeTruthy();
+      expect(feed.getByText("Couldn't refresh status updates or subscribers")).toBeTruthy();
+      expect(feed.getByText(/Sam marked Water One Low/)).toBeTruthy();
+      expect(feed.getByText(/New subscriber: runner@/)).toBeTruthy();
+    });
+
+    it('keeps subscribers on screen when the refresh after an unsubscribe fails', async () => {
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      await renderPage();
+      const unsub = await screen.findByRole('button', { name: 'Unsub' });
+      failing.add('event_subscribers');
+      fireEvent.click(unsub);
+      await findLoadError("Couldn't refresh subscribers");
+      expect(screen.getByTitle('runner@example.invalid')).toBeTruthy();
+    });
   });
 });

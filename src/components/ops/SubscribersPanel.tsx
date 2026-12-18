@@ -4,7 +4,9 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
-import { errorToast } from '@/lib/userFacingError';
+import { unwrap } from '@/lib/unwrap';
+import { errorToast, userFacingError } from '@/lib/userFacingError';
+import { PanelLoadError } from './GatingScreens';
 import type { OpsEvent } from './shared';
 
 // Subscribers panel — organizer-only list of captured emails
@@ -19,22 +21,26 @@ interface SubscriberRow {
 const SubscribersPanel = ({ event }: { event: OpsEvent }) => {
   const { toast } = useToast();
   const [rows, setRows] = useState<SubscriberRow[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [mutating, setMutating] = useState<number | null>(null);
 
   const fetchRows = useCallback(async () => {
-    const { data, error } = await supabase
-      .from('event_subscribers')
-      .select('id, email, source, created_at, unsubscribed_at')
-      .eq('event_id', event.id)
-      .order('created_at', { ascending: false })
-      .limit(200);
-    if (error) {
-      console.warn('[OpsCenter] subscribers fetch failed', error);
-      setRows([]);
-      return;
+    try {
+      const data = unwrap(
+        await supabase
+          .from('event_subscribers')
+          .select('id, email, source, created_at, unsubscribed_at')
+          .eq('event_id', event.id)
+          .order('created_at', { ascending: false })
+          .limit(200),
+      );
+      setRows((data ?? []) as SubscriberRow[]);
+      setLoadError(null);
+    } catch (err) {
+      // Keep any rows already on screen; they're still the best we have.
+      setLoadError(userFacingError(err, { action: 'load subscribers', logLabel: 'OpsCenter subscribers' }).description);
     }
-    setRows((data ?? []) as SubscriberRow[]);
   }, [event.id]);
 
   useEffect(() => {
@@ -60,6 +66,15 @@ const SubscribersPanel = ({ event }: { event: OpsEvent }) => {
     fetchRows();
   };
 
+  if (loadError && !rows?.length) {
+    return (
+      <Card>
+        <CardContent className="p-5">
+          <PanelLoadError title="Couldn't load subscribers" message={loadError} onRetry={fetchRows} />
+        </CardContent>
+      </Card>
+    );
+  }
   if (rows === null) {
     return (
       <Card>
@@ -81,6 +96,15 @@ const SubscribersPanel = ({ event }: { event: OpsEvent }) => {
             {active.length} active
           </span>
         </div>
+        {loadError && (
+          <PanelLoadError
+            inline
+            className="mb-3 rounded-lg px-3 py-2"
+            title="Couldn't refresh subscribers"
+            message={`This list may be out of date. ${loadError}`}
+            onRetry={fetchRows}
+          />
+        )}
         <ul className="space-y-1.5">
           {visible.map((row) => {
             const isUnsub = !!row.unsubscribed_at;
