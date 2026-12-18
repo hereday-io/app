@@ -6,7 +6,7 @@ const rep = { name: 'Pat Rivera', title: 'Partnerships', email: 'pat@hereday.io'
 describe('email signature', () => {
   it('has the logo, name, title, contact and site link', () => {
     const html = signatureHtml(rep);
-    expect(html).toContain('src="https://hereday.io/email/hereday-logo.png"');
+    expect(html).toContain('src="https://hereday.io/email/hereday-mark.png"');
     expect(html).toContain('alt="Hereday"');
     expect(html).toContain('Pat Rivera');
     expect(html).toContain('Partnerships, Hereday');

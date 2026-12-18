@@ -4,11 +4,12 @@
 // preview and the test send all render the same thing.
 //
 // Format: a branded card that still reads as a note from Kevin. Light
-// page, one bordered white card with a blue-to-orange accent bar and the
-// Hereday logo, a small "your race" panel with its status, the note
+// page, one bordered white card with a navy masthead holding the Hereday
+// logo over a blue-to-orange accent bar, a small "your race" panel with its status, the note
 // itself, one blue button, Kevin's sign-off, and a footer with the
 // unsubscribe link and postal address. The logo is the only image and
-// every image-off client still gets the alt text and the button.
+// every image-off client still gets the alt text and the button. It has a
+// dark mode too (see DARK below).
 //
 // The words are templates (see "Templates" below) that Kevin can edit
 // from /admin/emails; saved edits arrive in RenderContext.templates.
@@ -905,10 +906,60 @@ const PILL: Record<Tone, { bg: string; fg: string }> = {
   gray: { bg: "#F1F5F9", fg: "#475569" },
 };
 
-// Logo: public/email/hereday-logo.png, 360×110, shown at half size.
-const LOGO_PATH = "/email/hereday-logo.png";
+// Dark mode. Two kinds of client darken an email:
+//  - Apple Mail, iOS Mail, Outlook and most others honour
+//    prefers-color-scheme, so they get the DARK palette below.
+//  - The Gmail apps ignore it and invert colors themselves. They never
+//    touch images or background-image, so the masthead is navy locked
+//    with a background-image and the logo is transparent with a white
+//    wordmark: it looks the same in every client, light or dark.
+const DARK = {
+  page: "#0B1120",
+  card: "#131C2E",
+  line: "#26324A",
+  panel: "#0F1729",
+  text: "#E2E8F0",
+  strong: "#FFFFFF",
+  muted: "#94A3B8",
+  link: "#7CB2FF",
+  foot: "#7C8BA1",
+};
+const PILL_DARK: Record<Tone, { bg: string; fg: string }> = {
+  orange: { bg: "#4A2511", fg: "#FDBA74" },
+  green: { bg: "#0F3B24", fg: "#86EFAC" },
+  blue: { bg: "#172F5C", fg: "#A5C8FF" },
+  gray: { bg: "#233046", fg: "#CBD5E1" },
+};
+
+// Logo: public/email/hereday-logo-white.png, 450×133 (transparent,
+// white wordmark, for the navy masthead), shown at a third.
+const LOGO_PATH = "/email/hereday-logo-white.png";
 const LOGO_W = 150;
-const LOGO_H = 46;
+const LOGO_H = 44;
+
+/** The <style> rules for dark mode, as a media query and for Outlook.com. */
+function darkCss(): string {
+  const rules: Array<[string, string]> = [
+    [".dm-page", `background-color:${DARK.page}`],
+    [".dm-card", `background-color:${DARK.card};border-color:${DARK.line}`],
+    [".dm-panel", `background-color:${DARK.panel};border-color:${DARK.line}`],
+    [".dm-line", `border-color:${DARK.line}`],
+    [".dm-text", `color:${DARK.text}`],
+    [".dm-strong", `color:${DARK.strong}`],
+    [".dm-muted", `color:${DARK.muted}`],
+    [".dm-link", `color:${DARK.link}`],
+    [".dm-foot", `color:${DARK.foot}`],
+    [".dm-foot-link", `color:${DARK.muted}`],
+    ...(Object.keys(PILL_DARK) as Tone[]).map((t): [string, string] =>
+      [`.dm-pill-${t}`, `background-color:${PILL_DARK[t].bg};color:${PILL_DARK[t].fg}`]),
+  ];
+  const important = (decls: string) => decls.split(";").map((d) => `${d} !important`).join("; ");
+  const media = rules.map(([sel, decls]) => `        ${sel} { ${important(decls)}; }`).join("\n");
+  const outlook = rules
+    .map(([sel, decls]) => `      [data-ogsc] ${sel}, [data-ogsb] ${sel} { ${important(decls)}; }`)
+    .join("\n");
+  return `      @media (prefers-color-scheme: dark) {\n${media}\n      }\n${outlook}`;
+}
 
 // Backslash-escaped markdown characters are parked in private-use code
 // points while the markdown runs, then put back as plain characters.
@@ -930,10 +981,10 @@ function unpark(s: string): string {
 
 function inlineHtml(s: string): string {
   return unpark(escapeHtml(park(s))
-    .replace(/\*\*([^*\n]+?)\*\*/g, `<strong style="color:${NAVY};">$1</strong>`)
+    .replace(/\*\*([^*\n]+?)\*\*/g, `<strong class="dm-strong" style="color:${NAVY};">$1</strong>`)
     .replace(
       /\[([^\]]+?)\]\((https?:\/\/[^\s)]+?)\)/g,
-      `<a href="$2" style="color:${BLUE};font-weight:600;text-decoration:underline;">$1</a>`,
+      `<a href="$2" class="dm-link" style="color:${BLUE};font-weight:600;text-decoration:underline;">$1</a>`,
     ));
 }
 
@@ -941,14 +992,14 @@ const TEXT = `font-family:${FONT};font-size:16px;line-height:1.65;color:${INK};`
 
 function blockHtml(p: string): string {
   const lines = p.split("\n");
-  const li = (html: string) => `<li style="${TEXT}margin:0 0 6px;padding-left:4px;">${html}</li>`;
+  const li = (html: string) => `<li class="dm-text" style="${TEXT}margin:0 0 6px;padding-left:4px;">${html}</li>`;
   if (lines.every((l) => /^- /.test(l))) {
-    return `<ul style="margin:0 0 18px;padding-left:22px;">${lines.map((l) => li(inlineHtml(l.slice(2)))).join("")}</ul>`;
+    return `<ul class="dm-text" style="margin:0 0 18px;padding-left:22px;color:${INK};">${lines.map((l) => li(inlineHtml(l.slice(2)))).join("")}</ul>`;
   }
   if (lines.every((l) => /^\d+\. /.test(l))) {
-    return `<ol style="margin:0 0 18px;padding-left:22px;">${lines.map((l) => li(inlineHtml(l.replace(/^\d+\. /, "")))).join("")}</ol>`;
+    return `<ol class="dm-text" style="margin:0 0 18px;padding-left:22px;color:${INK};">${lines.map((l) => li(inlineHtml(l.replace(/^\d+\. /, "")))).join("")}</ol>`;
   }
-  return `<p style="${TEXT}margin:0 0 18px;">${lines.map(inlineHtml).join("<br>")}</p>`;
+  return `<p class="dm-text" style="${TEXT}margin:0 0 18px;">${lines.map(inlineHtml).join("<br>")}</p>`;
 }
 
 function inlineText(s: string): string {
@@ -973,12 +1024,12 @@ function buttonHtml(cta: { label: string; url: string }): string {
 
 function racePanelHtml(p: RacePanel): string {
   const pill = PILL[p.pill.tone];
-  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color:#F8FAFC;border:1px solid ${LINE};border-radius:10px;">
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="dm-panel" style="background-color:#F8FAFC;border:1px solid ${LINE};border-radius:10px;">
                     <tr>
                       <td style="padding:14px 18px;font-family:${FONT};">
-                        <div style="font-size:11px;line-height:16px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:${MUTED};">Your race</div>
-                        <div style="font-size:18px;line-height:26px;font-weight:700;color:${NAVY};padding-top:2px;">${escapeHtml(p.title)}&nbsp; <span style="display:inline-block;vertical-align:2px;padding:2px 10px;border-radius:999px;background-color:${pill.bg};color:${pill.fg};font-size:12px;line-height:18px;font-weight:700;white-space:nowrap;">${escapeHtml(p.pill.text)}</span></div>
-                        <div style="font-size:14px;line-height:20px;color:${MUTED};padding-top:2px;">${escapeHtml(p.meta)}</div>
+                        <div class="dm-muted" style="font-size:11px;line-height:16px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:${MUTED};">Your race</div>
+                        <div class="dm-strong" style="font-size:18px;line-height:26px;font-weight:700;color:${NAVY};padding-top:2px;">${escapeHtml(p.title)}&nbsp; <span class="dm-pill-${p.pill.tone}" style="display:inline-block;vertical-align:2px;padding:2px 10px;border-radius:999px;background-color:${pill.bg};color:${pill.fg};font-size:12px;line-height:18px;font-weight:700;white-space:nowrap;">${escapeHtml(p.pill.text)}</span></div>
+                        <div class="dm-muted" style="font-size:14px;line-height:20px;color:${MUTED};padding-top:2px;">${escapeHtml(p.meta)}</div>
                       </td>
                     </tr>
                   </table>`;
@@ -994,7 +1045,7 @@ export function renderLifecycleEmail(c: LifecycleCandidate, ctx: RenderContext):
 
   const ctaHtml = buttonHtml(d.cta);
   const secondaryHtml = d.secondary
-    ? `<p style="${TEXT}font-size:15px;margin:4px 0 0;"><a href="${escapeHtml(d.secondary.url)}" style="color:${BLUE};font-weight:600;text-decoration:underline;">${escapeHtml(d.secondary.label)}</a></p>`
+    ? `<p class="dm-text" style="${TEXT}font-size:15px;margin:4px 0 0;"><a href="${escapeHtml(d.secondary.url)}" class="dm-link" style="color:${BLUE};font-weight:600;text-decoration:underline;">${escapeHtml(d.secondary.label)}</a></p>`
     : "";
 
   const html = `<!DOCTYPE html>
@@ -1002,35 +1053,36 @@ export function renderLifecycleEmail(c: LifecycleCandidate, ctx: RenderContext):
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="color-scheme" content="light">
-    <meta name="supported-color-schemes" content="light">
+    <meta name="color-scheme" content="light dark">
+    <meta name="supported-color-schemes" content="light dark">
     <title>${escapeHtml(d.subject)}</title>
     <style>
-      :root { color-scheme: light; supported-color-schemes: light; }
+      :root { color-scheme: light dark; supported-color-schemes: light dark; }
       @media only screen and (max-width: 620px) {
         .outer { padding: 16px 10px !important; }
         .pad { padding-left: 22px !important; padding-right: 22px !important; }
         .btn-wrap { width: 100% !important; }
         .btn { display: block !important; text-align: center !important; }
       }
+${darkCss()}
     </style>
   </head>
-  <body style="margin:0;padding:0;background-color:${PAGE};">
+  <body class="dm-page" style="margin:0;padding:0;background-color:${PAGE};">
     <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${escapeHtml(d.preheader)}&#8199;&#65279;&#847;&#8199;&#65279;&#847;&#8199;&#65279;&#847;</div>
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="${PAGE}" style="background-color:${PAGE};">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="${PAGE}" class="dm-page" style="background-color:${PAGE};">
       <tr>
         <td align="center" class="outer" style="padding:32px 16px;">
-          <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:600px;background-color:#FFFFFF;border:1px solid ${LINE};border-radius:14px;border-collapse:separate;overflow:hidden;">
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="dm-card" style="max-width:600px;background-color:#FFFFFF;border:1px solid ${LINE};border-radius:14px;border-collapse:separate;overflow:hidden;">
             <tr>
-              <td height="6" bgcolor="${BLUE}" style="height:6px;font-size:0;line-height:0;background-color:${BLUE};background-image:linear-gradient(90deg,${BLUE} 0%,#38BDF8 55%,${ORANGE} 100%);border-radius:14px 14px 0 0;">&nbsp;</td>
-            </tr>
-            <tr>
-              <td class="pad" style="padding:26px 36px 18px;">
-                <a href="${escapeHtml(home)}" style="text-decoration:none;"><img src="${escapeHtml(logo)}" width="${LOGO_W}" height="${LOGO_H}" alt="Hereday" style="display:block;border:0;outline:none;width:${LOGO_W}px;height:${LOGO_H}px;font-family:${FONT};font-size:22px;font-weight:700;color:${NAVY};"></a>
+              <td class="pad" bgcolor="${NAVY}" style="padding:24px 36px 22px;background-color:${NAVY};background-image:linear-gradient(${NAVY},${NAVY});border-radius:14px 14px 0 0;">
+                <a href="${escapeHtml(home)}" style="text-decoration:none;"><img src="${escapeHtml(logo)}" width="${LOGO_W}" height="${LOGO_H}" alt="Hereday" style="display:block;border:0;outline:none;width:${LOGO_W}px;height:${LOGO_H}px;font-family:${FONT};font-size:22px;font-weight:700;color:#FFFFFF;"></a>
               </td>
             </tr>
             <tr>
-              <td class="pad" style="padding:0 36px 24px;">
+              <td height="5" bgcolor="${BLUE}" style="height:5px;font-size:0;line-height:0;background-color:${BLUE};background-image:linear-gradient(90deg,${BLUE} 0%,#38BDF8 55%,${ORANGE} 100%);">&nbsp;</td>
+            </tr>
+            <tr>
+              <td class="pad" style="padding:26px 36px 24px;">
                   ${racePanelHtml(racePanel(c, ctx))}
               </td>
             </tr>
@@ -1044,11 +1096,11 @@ export function renderLifecycleEmail(c: LifecycleCandidate, ctx: RenderContext):
             </tr>
             <tr>
               <td class="pad" style="padding:22px 36px 30px;">
-                <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border-top:1px solid ${LINE};">
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="dm-line" style="border-top:1px solid ${LINE};">
                   <tr>
                     <td style="padding-top:18px;font-family:${FONT};">
-                      <div style="font-size:16px;line-height:22px;font-weight:700;color:${NAVY};">Kevin</div>
-                      <div style="font-size:14px;line-height:20px;color:${MUTED};">Founder, Hereday &middot; just hit reply, it comes straight to me</div>
+                      <div class="dm-strong" style="font-size:16px;line-height:22px;font-weight:700;color:${NAVY};">Kevin</div>
+                      <div class="dm-muted" style="font-size:14px;line-height:20px;color:${MUTED};">Founder, Hereday &middot; just hit reply, it comes straight to me</div>
                     </td>
                   </tr>
                 </table>
@@ -1057,9 +1109,9 @@ export function renderLifecycleEmail(c: LifecycleCandidate, ctx: RenderContext):
           </table>
           <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:600px;">
             <tr>
-              <td align="center" style="padding:20px 24px 8px;font-family:${FONT};font-size:12px;line-height:1.7;color:#94A3B8;">
+              <td align="center" class="dm-foot" style="padding:20px 24px 8px;font-family:${FONT};font-size:12px;line-height:1.7;color:#94A3B8;">
                 ${escapeHtml(d.footerReason)}<br>
-                <a href="${escapeHtml(ctx.unsubscribeUrl)}" style="color:#64748B;text-decoration:underline;">Unsubscribe from these emails</a> &middot; <a href="${escapeHtml(home)}" style="color:#64748B;text-decoration:underline;">hereday.io</a>${address ? `<br>Hereday LLC &middot; ${escapeHtml(address)}` : ""}
+                <a href="${escapeHtml(ctx.unsubscribeUrl)}" class="dm-foot-link" style="color:#64748B;text-decoration:underline;">Unsubscribe from these emails</a> &middot; <a href="${escapeHtml(home)}" class="dm-foot-link" style="color:#64748B;text-decoration:underline;">hereday.io</a>${address ? `<br>Hereday LLC &middot; ${escapeHtml(address)}` : ""}
               </td>
             </tr>
           </table>
