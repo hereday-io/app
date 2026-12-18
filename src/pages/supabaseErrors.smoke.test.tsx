@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { supabase } from '@/integrations/supabase/client';
+// Imported here, not inside a test: loading the page can take several
+// seconds on a busy machine, and that would count against the test's timeout.
+import Billing from './Billing';
+import Dashboard from './Dashboard';
 
 /**
  * Supabase resolves (never rejects) with `{ data: null, error }` on failure.
@@ -97,8 +102,7 @@ beforeEach(() => {
 });
 
 describe('Dashboard', () => {
-  const renderDashboard = async () => {
-    const { default: Dashboard } = await import('./Dashboard');
+  const renderDashboard = () => {
     render(<MemoryRouter><Dashboard /></MemoryRouter>);
   };
 
@@ -107,7 +111,7 @@ describe('Dashboard', () => {
       table === 'events'
         ? { data: null, error: { message: 'connection reset' } }
         : { data: null, error: null };
-    await renderDashboard();
+    renderDashboard();
     expect(await screen.findByText("Couldn't load your events")).toBeTruthy();
     // Friendly copy, never the raw PostgREST message.
     expect(screen.getByText(/Check your connection and try again/)).toBeTruthy();
@@ -121,7 +125,7 @@ describe('Dashboard', () => {
       if (table === 'events') return { data: [draftEvent], error: null };
       return { data: null, error: null };
     };
-    await renderDashboard();
+    renderDashboard();
     const [publish] = await screen.findAllByRole('button', { name: /^Publish$/ });
     fireEvent.click(publish);
     await waitFor(() => expect(toast).toHaveBeenCalled());
@@ -135,7 +139,7 @@ describe('Dashboard', () => {
   it('blocks publishing until the email is confirmed, like the editor', async () => {
     authUser.email_confirmed_at = null;
     respond = ({ table }) => (table === 'events' ? { data: [draftEvent], error: null } : { data: null, error: null });
-    await renderDashboard();
+    renderDashboard();
     const [publish] = await screen.findAllByRole('button', { name: /^Publish$/ });
     fireEvent.click(publish);
     await waitFor(() => expect(toast).toHaveBeenCalled());
@@ -146,7 +150,7 @@ describe('Dashboard', () => {
   it('blocks publishing an event with no drawn route, like the editor', async () => {
     respond = ({ table }) =>
       table === 'events' ? { data: [{ ...draftEvent, routes: [] }], error: null } : { data: null, error: null };
-    await renderDashboard();
+    renderDashboard();
     const [publish] = await screen.findAllByRole('button', { name: /^Publish$/ });
     fireEvent.click(publish);
     await waitFor(() => expect(toast).toHaveBeenCalled());
@@ -160,7 +164,7 @@ describe('Dashboard', () => {
       if (table === 'events') return { data: [draftEvent], error: null };
       return { data: null, error: null };
     };
-    await renderDashboard();
+    renderDashboard();
     const [publish] = await screen.findAllByRole('button', { name: /^Publish$/ });
     fireEvent.click(publish);
     await waitFor(() => expect(toast).toHaveBeenCalled());
@@ -177,7 +181,7 @@ describe('Dashboard', () => {
       if (table === 'events') return { data: [draftEvent], error: null };
       return { data: null, error: null };
     };
-    await renderDashboard();
+    renderDashboard();
     const [publish] = await screen.findAllByRole('button', { name: /^Publish$/ });
     fireEvent.click(publish);
     await waitFor(() => expect(eventSelects()).toBe(2));
@@ -193,7 +197,7 @@ describe('Dashboard', () => {
       if (table === 'events') return { data: [pastPublished], error: null };
       return { data: null, error: null };
     };
-    await renderDashboard();
+    renderDashboard();
     const [more] = await screen.findAllByRole('button', { name: 'More actions' });
     fireEvent.keyDown(more, { key: 'Enter' });
     fireEvent.click(await screen.findByRole('menuitem', { name: /Unpublish/ }));
@@ -217,7 +221,6 @@ describe('Billing', () => {
           error: null,
         }
       : { data: null, error: null };
-    const { default: Billing } = await import('./Billing');
     render(<MemoryRouter><Billing /></MemoryRouter>);
     expect(await screen.findByText('Complimentary · no charge')).toBeTruthy();
     expect(screen.queryByText('Receipt pending')).toBeNull();
@@ -233,7 +236,6 @@ describe('Billing', () => {
       table === 'events'
         ? { data: null, error: { message: 'connection reset' } }
         : { data: null, error: null };
-    const { default: Billing } = await import('./Billing');
     render(<MemoryRouter><Billing /></MemoryRouter>);
     expect(await screen.findByText("Couldn't load your events")).toBeTruthy();
     expect(screen.queryByText(/No events yet/)).toBeNull();
@@ -244,10 +246,8 @@ describe('Billing', () => {
   });
 
   it('reports failed Stripe lookups that the page otherwise shows as empty', async () => {
-    const { supabase } = await import('@/integrations/supabase/client');
     const fnError = Object.assign(new Error('Edge Function returned a non-2xx status code'), { context: { status: 500 } });
     const invoke = vi.spyOn(supabase.functions, 'invoke').mockResolvedValue({ data: null, error: fnError } as never);
-    const { default: Billing } = await import('./Billing');
     render(<MemoryRouter><Billing /></MemoryRouter>);
     await waitFor(() => expect(reportError).toHaveBeenCalledTimes(2));
     expect(reportError).toHaveBeenCalledWith(fnError, { area: 'billing', action: 'list_charges' });

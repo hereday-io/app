@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+// Imported here, not inside a test: loading the page can take several
+// seconds on a busy machine, and that would count against the test's timeout.
+import RouteEditor from './RouteEditor';
 
 /**
  * Does the editor mount at all?
@@ -123,8 +126,7 @@ beforeEach(() => {
 });
 
 describe('RouteEditor mounts', () => {
-  it('renders without throwing', async () => {
-    const { default: RouteEditor } = await import('./RouteEditor');
+  it('renders without throwing', () => {
     expect(() =>
       render(
         <MemoryRouter initialEntries={['/editor?event=evt-1']}>
@@ -134,11 +136,10 @@ describe('RouteEditor mounts', () => {
     ).not.toThrow();
   });
 
-  it('does not throw a temporal-dead-zone ReferenceError during render', async () => {
+  it('does not throw a temporal-dead-zone ReferenceError during render', () => {
     // The specific failure mode this file exists for: a hook declared after an
     // effect that lists it as a dependency. React surfaces it as a render-time
     // throw, so assert on the error text rather than only on "did not throw".
-    const { default: RouteEditor } = await import('./RouteEditor');
     let thrown: unknown = null;
     try {
       render(
@@ -152,7 +153,7 @@ describe('RouteEditor mounts', () => {
     expect(thrown, thrown instanceof Error ? thrown.message : String(thrown)).toBeNull();
   });
 
-  it('offers to email the editor link on a phone', async () => {
+  it('offers to email the editor link on a phone', () => {
     // The gate's "Email me this link" button only renders when it is
     // handed the URL — a phone visitor otherwise hits a dead end.
     const original = window.matchMedia;
@@ -161,7 +162,6 @@ describe('RouteEditor mounts', () => {
       matches: query === '(pointer: coarse)',
     })) as typeof window.matchMedia;
     try {
-      const { default: RouteEditor } = await import('./RouteEditor');
       render(
         <MemoryRouter initialEntries={['/editor?event=evt-1']}>
           <RouteEditor />
@@ -174,8 +174,7 @@ describe('RouteEditor mounts', () => {
     }
   });
 
-  it('renders something to the document', async () => {
-    const { default: RouteEditor } = await import('./RouteEditor');
+  it('renders something to the document', () => {
     const { container } = render(
       <MemoryRouter initialEntries={['/editor?event=evt-1']}>
         <RouteEditor />

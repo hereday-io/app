@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
+import { SAMPLE_EVENT_ID } from '@/lib/sampleEvent';
 import type { EventRoute, RoutePoi } from '@/types/mapEditor';
+// Imported here, not inside a test: loading the page can take several
+// seconds on a busy machine, and that would count against the test's timeout.
+import PublicEventView from './PublicEventView';
 
 /**
  * Two behaviors that make the public map feel broken when they regress:
@@ -102,8 +106,7 @@ beforeEach(() => {
 });
 
 describe('PublicEventView', () => {
-  it('holds markers back until the map has loaded, then names them', async () => {
-    const { default: PublicEventView } = await import('./PublicEventView');
+  it('holds markers back until the map has loaded, then names them', () => {
     render(
       <PublicEventView event={event} mode="runner" onSwitchMode={() => {}} />
     );
@@ -120,8 +123,7 @@ describe('PublicEventView', () => {
     expect(screen.queryByRole('button', { name: /back to hereday home/i })).toBeNull();
   });
 
-  it('switches Run/Watch without rebuilding the map or reloading its style', async () => {
-    const { default: PublicEventView } = await import('./PublicEventView');
+  it('switches Run/Watch without rebuilding the map or reloading its style', () => {
     const onSwitchMode = vi.fn();
     const { rerender } = render(
       <PublicEventView event={event} mode="runner" onSwitchMode={onSwitchMode} />
@@ -140,8 +142,7 @@ describe('PublicEventView', () => {
     expect(screen.getByRole('button', { name: /watch/i }).getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('shows the first-visit tip by the toggle, worded for the current mode', async () => {
-    const { default: PublicEventView } = await import('./PublicEventView');
+  it('shows the first-visit tip by the toggle, worded for the current mode', () => {
     const onModeHintDismiss = vi.fn();
     const { rerender } = render(
       <PublicEventView event={event} mode="runner" onSwitchMode={() => {}} showModeHint onModeHintDismiss={onModeHintDismiss} />
@@ -153,17 +154,14 @@ describe('PublicEventView', () => {
     expect(onModeHintDismiss).toHaveBeenCalledOnce();
   });
 
-  it('shows no tip for returning visitors', async () => {
-    const { default: PublicEventView } = await import('./PublicEventView');
+  it('shows no tip for returning visitors', () => {
     render(<PublicEventView event={event} mode="runner" onSwitchMode={() => {}} />);
     expect(screen.queryByRole('note')).toBeNull();
   });
 });
 
 describe('PublicEventView on the sample event', () => {
-  it("hides Get updates on Hereday's sample (its race doesn't exist)", async () => {
-    const { default: PublicEventView } = await import('./PublicEventView');
-    const { SAMPLE_EVENT_ID } = await import('@/lib/sampleEvent');
+  it("hides Get updates on Hereday's sample (its race doesn't exist)", () => {
     const { rerender } = render(<PublicEventView event={event} mode="runner" onSwitchMode={() => {}} />);
     expect(screen.getByRole('button', { name: /get event updates/i })).toBeTruthy();
     rerender(<PublicEventView event={{ ...event, id: SAMPLE_EVENT_ID }} mode="runner" onSwitchMode={() => {}} />);
