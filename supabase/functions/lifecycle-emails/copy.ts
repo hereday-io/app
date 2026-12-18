@@ -3,10 +3,12 @@
 // so vitest covers them (copy.test.ts) and the edge function, the admin
 // preview and the test send all render the same thing.
 //
-// Format: a letter from Kevin, not a newsletter. White page, one column,
-// the reader's own font size, no images or banners, one bold link as the
-// call to action, and a small footer with the unsubscribe link and
-// postal address.
+// Format: a branded card that still reads as a note from Kevin. Light
+// page, one bordered white card with a blue-to-orange accent bar and the
+// Hereday logo, a small "your race" panel with its status, the note
+// itself, one blue button, Kevin's sign-off, and a footer with the
+// unsubscribe link and postal address. The logo is the only image and
+// every image-off client still gets the alt text and the button.
 
 export type LifecycleKey =
   | "resume_draft"
@@ -59,6 +61,8 @@ export interface RenderContext {
   unsubscribeUrl: string;
   postalAddress: string | null;
   feedbackUrl: string | null;
+  /** Where the "Reply to Kevin" button writes to. Defaults to kevin@hereday.io. */
+  replyTo?: string;
 }
 
 export interface RenderedEmail {
@@ -147,8 +151,16 @@ interface Draft {
   subject: string;
   preheader: string;
   body: string[]; // paragraphs, greeting and sign-off added later
+  /** The button. A mailto: url means "reply", which the plain text leaves out. */
   cta?: { label: string; url: string };
+  /** A quieter text link under the button. */
+  secondary?: { label: string; url: string };
   footerReason: string;
+}
+
+function replyUrl(ctx: RenderContext, subject: string): string {
+  const to = ctx.replyTo?.trim() || "kevin@hereday.io";
+  return `mailto:${to}?subject=${encodeURIComponent(`Re: ${subject}`)}`;
 }
 
 function draft(c: LifecycleCandidate, ctx: RenderContext): Draft {
@@ -273,9 +285,10 @@ function draft(c: LifecycleCandidate, ctx: RenderContext): Draft {
       };
     }
 
-    case "post_race":
+    case "post_race": {
+      const subject = c.view_count > 0 ? `${race}: your map was opened ${plural(c.view_count, "time")}` : `How did ${race} go?`;
       return {
-        subject: c.view_count > 0 ? `${race}: your map was opened ${plural(c.view_count, "time")}` : `How did ${race} go?`,
+        subject,
         preheader: "Two quick questions, one sentence each.",
         body: [
           `Hope **${raceMd}** went well!${c.view_count > 0 ? ` Your course map was opened **${plural(c.view_count, "time")}**.` : ""}`,
@@ -286,22 +299,27 @@ function draft(c: LifecycleCandidate, ctx: RenderContext): Draft {
           ].join("\n"),
           "And if it helped, a sentence I can quote on the site would mean a lot. Just add \"OK to quote\".",
         ],
-        cta: ctx.feedbackUrl
+        cta: { label: "Reply to Kevin", url: replyUrl(ctx, subject) },
+        secondary: ctx.feedbackUrl
           ? { label: "Or answer in a 60-second form", url: ctx.feedbackUrl }
           : undefined,
         footerReason: `You're getting this because you made a map for ${race} on Hereday.`,
       };
+    }
 
-    case "never_published":
+    case "never_published": {
+      const subject = `Quick question about ${race}`;
       return {
-        subject: `Quick question about ${race}`,
+        subject,
         preheader: "One line back would really help.",
         body: [
           `I noticed the map for **${raceMd}** never got published. No problem at all, but I'd love to know why. Was it something about Hereday, or did plans just change?`,
           "One line back would really help me fix the right thing.",
         ],
+        cta: { label: "Reply to Kevin", url: replyUrl(ctx, subject) },
         footerReason: `You're getting this because you started a map for ${race} on Hereday.`,
       };
+    }
 
     case "next_year": {
       const next = nextYearName(race, c.event_date);
@@ -345,6 +363,64 @@ function draft(c: LifecycleCandidate, ctx: RenderContext): Draft {
   }
 }
 
+// ── Race panel ────────────────────────────────────────────────────────
+// The small "your race" box under the logo: name, date, and where the
+// map stands, so the email is about their race at a glance.
+
+type Tone = "orange" | "green" | "blue" | "gray";
+
+interface RacePanel {
+  title: string;
+  meta: string;
+  pill: { text: string; tone: Tone };
+}
+
+function longDateWithYear(date: string): string {
+  return utcNoon(date).toLocaleDateString("en-US", {
+    weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "UTC",
+  });
+}
+
+function racePanel(c: LifecycleCandidate, ctx: RenderContext): RacePanel {
+  const title = c.event_name.trim() || "Your race";
+  const days = c.event_date ? daysBetween(ctx.today, c.event_date) : null;
+  const soon = days !== null && days >= 0 && days <= 14 ? ` · ${inDays(days)}` : "";
+  const ahead = c.event_date ? `Race day: ${longDate(c.event_date)}${soon}` : "No race date set yet";
+  const views = c.view_count > 0 ? { text: plural(c.view_count, "map view"), tone: "blue" as Tone } : null;
+
+  switch (c.email_key) {
+    case "resume_draft":
+      return { title, meta: ahead, pill: { text: "Draft", tone: "orange" } };
+    case "publish_nudge":
+    case "publish_nudge_2":
+      return { title, meta: ahead, pill: { text: "Not live yet", tone: "orange" } };
+    case "published":
+      return { title, meta: ahead, pill: { text: "Live", tone: "green" } };
+    case "race_week":
+      return { title, meta: ahead, pill: views ?? { text: "Live", tone: "green" } };
+    case "post_race":
+      return {
+        title,
+        meta: c.event_date ? `Race day: ${longDate(c.event_date)}` : "Race complete",
+        pill: views ?? { text: "Race complete", tone: "gray" },
+      };
+    case "never_published":
+      return {
+        title,
+        meta: c.event_date ? `Race day was ${longDate(c.event_date)}` : "Race date has passed",
+        pill: { text: "Never published", tone: "gray" },
+      };
+    case "next_year":
+      return {
+        title,
+        meta: c.event_date ? `Last year: ${longDateWithYear(c.event_date)}` : "Last year's race",
+        pill: { text: "Course saved", tone: "blue" },
+      };
+    case "paywall":
+      return { title, meta: ahead, pill: c.is_pro ? { text: "Pro", tone: "blue" } : { text: "Free plan", tone: "gray" } };
+  }
+}
+
 // ── Layout ────────────────────────────────────────────────────────────
 
 function escapeHtml(s: string): string {
@@ -356,10 +432,28 @@ function escapeHtml(s: string): string {
     .replace(/'/g, "&#39;");
 }
 
-const TEAL = "#0F766E";
+// Brand (src/index.css): primary blue, the orange accent from the logo's
+// sun, navy from the wordmark and the sign-in splash.
+const BLUE = "#2563EB";
+const ORANGE = "#FA832E";
+const NAVY = "#0F2A5C";
 const INK = "#1F2937";
-const MUTED = "#6B7280";
+const MUTED = "#64748B";
+const LINE = "#E2E8F0";
+const PAGE = "#F1F5F9";
 const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+
+const PILL: Record<Tone, { bg: string; fg: string }> = {
+  orange: { bg: "#FFEDD5", fg: "#9A3412" },
+  green: { bg: "#DCFCE7", fg: "#166534" },
+  blue: { bg: "#DBEAFE", fg: "#1E40AF" },
+  gray: { bg: "#F1F5F9", fg: "#475569" },
+};
+
+// Logo: public/email/hereday-logo.png, 360×110, shown at half size.
+const LOGO_PATH = "/email/hereday-logo.png";
+const LOGO_W = 150;
+const LOGO_H = 46;
 
 // Backslash-escaped markdown characters are parked in private-use code
 // points while the markdown runs, then put back as plain characters.
@@ -381,27 +475,25 @@ function unpark(s: string): string {
 
 function inlineHtml(s: string): string {
   return unpark(escapeHtml(park(s))
-    .replace(/\*\*([^*\n]+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/\*\*([^*\n]+?)\*\*/g, `<strong style="color:${NAVY};">$1</strong>`)
     .replace(
       /\[([^\]]+?)\]\((https?:\/\/[^\s)]+?)\)/g,
-      `<a href="$2" style="color:${TEAL};text-decoration:underline;">$1</a>`,
+      `<a href="$2" style="color:${BLUE};font-weight:600;text-decoration:underline;">$1</a>`,
     ));
 }
 
+const TEXT = `font-family:${FONT};font-size:16px;line-height:1.65;color:${INK};`;
+
 function blockHtml(p: string): string {
   const lines = p.split("\n");
-  const p0 = `margin:0 0 16px;font-size:16px;line-height:1.6;color:${INK};`;
+  const li = (html: string) => `<li style="${TEXT}margin:0 0 6px;padding-left:4px;">${html}</li>`;
   if (lines.every((l) => /^- /.test(l))) {
-    return `<ul style="margin:0 0 16px;padding-left:22px;color:${INK};">${
-      lines.map((l) => `<li style="font-size:16px;line-height:1.6;margin:0 0 4px;">${inlineHtml(l.slice(2))}</li>`).join("")
-    }</ul>`;
+    return `<ul style="margin:0 0 18px;padding-left:22px;">${lines.map((l) => li(inlineHtml(l.slice(2)))).join("")}</ul>`;
   }
   if (lines.every((l) => /^\d+\. /.test(l))) {
-    return `<ol style="margin:0 0 16px;padding-left:22px;color:${INK};">${
-      lines.map((l) => `<li style="font-size:16px;line-height:1.6;margin:0 0 4px;">${inlineHtml(l.replace(/^\d+\. /, ""))}</li>`).join("")
-    }</ol>`;
+    return `<ol style="margin:0 0 18px;padding-left:22px;">${lines.map((l) => li(inlineHtml(l.replace(/^\d+\. /, "")))).join("")}</ol>`;
   }
-  return `<p style="${p0}">${lines.map(inlineHtml).join("<br>")}</p>`;
+  return `<p style="${TEXT}margin:0 0 18px;">${lines.map(inlineHtml).join("<br>")}</p>`;
 }
 
 function inlineText(s: string): string {
@@ -411,14 +503,43 @@ function inlineText(s: string): string {
       url.endsWith(text) || url === `https://${text}` ? url : `${text} (${url})`));
 }
 
+/** A table-based button: survives Outlook, Gmail and image blocking. */
+function buttonHtml(cta: { label: string; url: string }): string {
+  const href = escapeHtml(cta.url);
+  const arrow = cta.url.startsWith("mailto:") ? "" : "&nbsp;&rarr;";
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" class="btn-wrap" style="margin:6px 0 8px;">
+                    <tr>
+                      <td align="center" bgcolor="${BLUE}" style="border-radius:10px;background-color:${BLUE};">
+                        <a href="${href}" class="btn" style="display:inline-block;padding:14px 28px;font-family:${FONT};font-size:16px;font-weight:700;line-height:20px;color:#FFFFFF;text-decoration:none;border-radius:10px;">${escapeHtml(cta.label)}${arrow}</a>
+                      </td>
+                    </tr>
+                  </table>`;
+}
+
+function racePanelHtml(p: RacePanel): string {
+  const pill = PILL[p.pill.tone];
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color:#F8FAFC;border:1px solid ${LINE};border-radius:10px;">
+                    <tr>
+                      <td style="padding:14px 18px;font-family:${FONT};">
+                        <div style="font-size:11px;line-height:16px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:${MUTED};">Your race</div>
+                        <div style="font-size:18px;line-height:26px;font-weight:700;color:${NAVY};padding-top:2px;">${escapeHtml(p.title)}&nbsp; <span style="display:inline-block;vertical-align:2px;padding:2px 10px;border-radius:999px;background-color:${pill.bg};color:${pill.fg};font-size:12px;line-height:18px;font-weight:700;white-space:nowrap;">${escapeHtml(p.pill.text)}</span></div>
+                        <div style="font-size:14px;line-height:20px;color:${MUTED};padding-top:2px;">${escapeHtml(p.meta)}</div>
+                      </td>
+                    </tr>
+                  </table>`;
+}
+
 export function renderLifecycleEmail(c: LifecycleCandidate, ctx: RenderContext): RenderedEmail {
   const d = draft(c, ctx);
   const first = cleanFirstName(c.first_name);
   const greeting = first ? `Hi ${first},` : "Hi there,";
   const address = ctx.postalAddress?.trim() || null;
+  const home = link(ctx, c.email_key, "/");
+  const logo = new URL(LOGO_PATH, ctx.baseUrl).toString();
 
-  const ctaHtml = d.cta
-    ? `<p style="margin:4px 0 20px;font-size:16px;line-height:1.6;"><a href="${escapeHtml(d.cta.url)}" style="color:${TEAL};font-weight:600;text-decoration:none;">${escapeHtml(d.cta.label)}&nbsp;&rarr;</a></p>`
+  const ctaHtml = d.cta ? buttonHtml(d.cta) : "";
+  const secondaryHtml = d.secondary
+    ? `<p style="${TEXT}font-size:15px;margin:4px 0 0;"><a href="${escapeHtml(d.secondary.url)}" style="color:${BLUE};font-weight:600;text-decoration:underline;">${escapeHtml(d.secondary.label)}</a></p>`
     : "";
 
   const html = `<!DOCTYPE html>
@@ -427,28 +548,63 @@ export function renderLifecycleEmail(c: LifecycleCandidate, ctx: RenderContext):
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light">
+    <meta name="supported-color-schemes" content="light">
     <title>${escapeHtml(d.subject)}</title>
+    <style>
+      :root { color-scheme: light; supported-color-schemes: light; }
+      @media only screen and (max-width: 620px) {
+        .outer { padding: 16px 10px !important; }
+        .pad { padding-left: 22px !important; padding-right: 22px !important; }
+        .btn-wrap { width: 100% !important; }
+        .btn { display: block !important; text-align: center !important; }
+      }
+    </style>
   </head>
-  <body style="margin:0;padding:0;background-color:#FFFFFF;font-family:${FONT};color:${INK};">
+  <body style="margin:0;padding:0;background-color:${PAGE};">
     <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${escapeHtml(d.preheader)}&#8199;&#65279;&#847;&#8199;&#65279;&#847;&#8199;&#65279;&#847;</div>
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color:#FFFFFF;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="${PAGE}" style="background-color:${PAGE};">
       <tr>
-        <td style="padding:28px 20px;">
-          <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:560px;">
+        <td align="center" class="outer" style="padding:32px 16px;">
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:600px;background-color:#FFFFFF;border:1px solid ${LINE};border-radius:14px;border-collapse:separate;overflow:hidden;">
             <tr>
-              <td style="font-family:${FONT};">
-                ${blockHtml(greeting)}
-                ${d.body.map(blockHtml).join("\n                ")}
-                ${ctaHtml}
-                <p style="margin:0 0 2px;font-size:16px;line-height:1.6;color:${INK};">Kevin</p>
-                <p style="margin:0;font-size:14px;line-height:1.5;color:${MUTED};">Founder, Hereday</p>
+              <td height="6" bgcolor="${BLUE}" style="height:6px;font-size:0;line-height:0;background-color:${BLUE};background-image:linear-gradient(90deg,${BLUE} 0%,#38BDF8 55%,${ORANGE} 100%);border-radius:14px 14px 0 0;">&nbsp;</td>
+            </tr>
+            <tr>
+              <td class="pad" style="padding:26px 36px 18px;">
+                <a href="${escapeHtml(home)}" style="text-decoration:none;"><img src="${escapeHtml(logo)}" width="${LOGO_W}" height="${LOGO_H}" alt="Hereday" style="display:block;border:0;outline:none;width:${LOGO_W}px;height:${LOGO_H}px;font-family:${FONT};font-size:22px;font-weight:700;color:${NAVY};"></a>
               </td>
             </tr>
             <tr>
-              <td style="padding-top:32px;">
-                <div style="border-top:1px solid #E5E7EB;padding-top:14px;font-family:${FONT};font-size:12px;line-height:1.6;color:#9CA3AF;">
-                  ${escapeHtml(d.footerReason)} <a href="${escapeHtml(ctx.unsubscribeUrl)}" style="color:#9CA3AF;text-decoration:underline;">Unsubscribe from these emails</a>.${address ? `<br>Hereday LLC &middot; ${escapeHtml(address)}` : ""}
-                </div>
+              <td class="pad" style="padding:0 36px 24px;">
+                  ${racePanelHtml(racePanel(c, ctx))}
+              </td>
+            </tr>
+            <tr>
+              <td class="pad" style="padding:0 36px 8px;">
+                ${blockHtml(greeting)}
+                ${d.body.map(blockHtml).join("\n                ")}
+                ${ctaHtml}
+                ${secondaryHtml}
+              </td>
+            </tr>
+            <tr>
+              <td class="pad" style="padding:22px 36px 30px;">
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border-top:1px solid ${LINE};">
+                  <tr>
+                    <td style="padding-top:18px;font-family:${FONT};">
+                      <div style="font-size:16px;line-height:22px;font-weight:700;color:${NAVY};">Kevin</div>
+                      <div style="font-size:14px;line-height:20px;color:${MUTED};">Founder, Hereday &middot; just hit reply, it comes straight to me</div>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:600px;">
+            <tr>
+              <td align="center" style="padding:20px 24px 8px;font-family:${FONT};font-size:12px;line-height:1.7;color:#94A3B8;">
+                ${escapeHtml(d.footerReason)}<br>
+                <a href="${escapeHtml(ctx.unsubscribeUrl)}" style="color:#64748B;text-decoration:underline;">Unsubscribe from these emails</a> &middot; <a href="${escapeHtml(home)}" style="color:#64748B;text-decoration:underline;">hereday.io</a>${address ? `<br>Hereday LLC &middot; ${escapeHtml(address)}` : ""}
               </td>
             </tr>
           </table>
@@ -458,11 +614,14 @@ export function renderLifecycleEmail(c: LifecycleCandidate, ctx: RenderContext):
   </body>
 </html>`;
 
+  // Plain text stays a plain letter. A mailto button has no plain-text
+  // form: "hit reply" already says it.
   const text = [
     greeting,
     "",
     ...d.body.flatMap((p) => [inlineText(p), ""]),
-    ...(d.cta ? [`${d.cta.label}: ${d.cta.url}`, ""] : []),
+    ...(d.cta && !d.cta.url.startsWith("mailto:") ? [`${d.cta.label}: ${d.cta.url}`, ""] : []),
+    ...(d.secondary ? [`${d.secondary.label}: ${d.secondary.url}`, ""] : []),
     "Kevin",
     "Founder, Hereday",
     "",

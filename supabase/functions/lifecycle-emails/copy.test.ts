@@ -54,9 +54,42 @@ describe("every email", () => {
       expect(r.text).not.toMatch(/\*\*|\]\(/); // no markdown left in plain text
       expect(r.html).not.toContain("undefined");
       expect(r.text).not.toContain("undefined");
-      expect(r.html).not.toContain("<img"); // a letter, not a newsletter
+      // The logo is the only image, from our own domain, with alt text.
+      const imgs = [...r.html.matchAll(/<img [^>]*>/g)].map((m) => m[0]);
+      expect(imgs).toHaveLength(1);
+      expect(imgs[0]).toContain('src="https://hereday.io/email/hereday-logo.png"');
+      expect(imgs[0]).toContain('alt="Hereday"');
+      // Every email except the reply-only ones has a real button.
+      expect(r.html).toContain('class="btn"');
+      expect(r.html).toContain("Your race");
     });
   }
+
+  it("reply buttons open a reply to Kevin and stay out of the plain text", () => {
+    const r = renderLifecycleEmail(cand({ email_key: "never_published", event_date: "2026-12-12" }), {
+      ...ctx,
+      replyTo: "kevin@hereday.io",
+    });
+    expect(r.html).toContain('href="mailto:kevin@hereday.io?subject=Re%3A%20Quick%20question%20about%20Lakeside%2010K"');
+    expect(r.html).toContain("Reply to Kevin");
+    expect(r.text).not.toContain("mailto:");
+  });
+
+  it("the race panel shows where the map stands", () => {
+    const draftR = renderLifecycleEmail(cand({ email_key: "publish_nudge", event_date: "2026-12-22" }), ctx);
+    expect(draftR.html).toContain("Not live yet");
+    expect(draftR.html).toContain("Race day: Tuesday, December 22 · in 5 days");
+    const live = renderLifecycleEmail(cand({ email_key: "published" }), ctx);
+    expect(live.html).toContain(">Live<");
+    const after = renderLifecycleEmail(cand({ email_key: "post_race", event_date: "2026-12-12", view_count: 40 }), ctx);
+    expect(after.html).toContain("40 map views");
+  });
+
+  it("escapes the race name in the panel", () => {
+    const r = renderLifecycleEmail(cand({ event_name: "<b>Trot</b>" }), ctx);
+    expect(r.html).not.toContain("<b>Trot</b>");
+    expect(r.html).toContain("&lt;b&gt;Trot&lt;/b&gt;");
+  });
 
   it("covers all nine keys", () => {
     expect(sampleCandidates("k@x.io", TODAY).map((c) => c.email_key)).toEqual(LIFECYCLE_KEYS);

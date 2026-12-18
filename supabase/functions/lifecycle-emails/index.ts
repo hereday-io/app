@@ -83,6 +83,7 @@ async function prepare(c: LifecycleCandidate, settings: Settings): Promise<Prepa
     unsubscribeUrl: `${PUBLIC_BASE_URL}/unsubscribe/${token}`,
     postalAddress: settings.postal_address,
     feedbackUrl: settings.feedback_url,
+    replyTo: settings.reply_to,
   });
   // RFC 8058 one-click goes straight to the unsubscribe function, which
   // accepts a POST with the token in the path.
