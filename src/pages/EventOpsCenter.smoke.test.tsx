@@ -170,7 +170,7 @@ describe('EventOpsCenter', () => {
 
   describe('when the live connection joins', () => {
     it('picks up changes missed while it was down', async () => {
-      await renderPage();
+      renderPage();
       expect(await screen.findByText(/Two jugs left/)).toBeTruthy();
       expect(statusLoads()).toBe(1);
 
@@ -189,7 +189,7 @@ describe('EventOpsCenter', () => {
     it('loads again if it joins while the first load is running', async () => {
       let release = () => {};
       statusesGate = new Promise((resolve) => { release = resolve; });
-      await renderPage();
+      renderPage();
       await waitFor(() => expect(statusLoads()).toBe(1));
       // The first load has already read w1 as Low. It closes before the join.
       tables.poi_statuses = [status({ state: 'closed', note: 'Out of water' })];
@@ -203,7 +203,7 @@ describe('EventOpsCenter', () => {
     });
 
     it('ignores messages that are not about status changes going live', async () => {
-      await renderPage();
+      renderPage();
       expect(await screen.findByText(/Two jugs left/)).toBeTruthy();
       act(() => {
         emitSystem({ extension: 'postgres_changes', status: 'error' });
@@ -336,7 +336,7 @@ describe('EventOpsCenter', () => {
 
       it('says the list may be out of date when a reload fails', async () => {
         failing.clear();
-        await renderPage();
+        renderPage();
         expect(await screen.findByText(/Two jugs left/)).toBeTruthy();
 
         failing.add('poi_statuses');
@@ -354,7 +354,7 @@ describe('EventOpsCenter', () => {
       });
 
       it('recovers from a failed first load when the connection goes live', async () => {
-        await renderPage();
+        renderPage();
         await findLoadError("Couldn't load live statuses");
         failing.clear();
         act(statusesGoLive);
