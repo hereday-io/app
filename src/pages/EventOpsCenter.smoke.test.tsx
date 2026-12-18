@@ -19,6 +19,8 @@ let statusesGate: Promise<void> | null = null;
 type StatusChange = { eventType: 'INSERT' | 'UPDATE' | 'DELETE'; new: unknown; old: unknown };
 /** Delivers a change the way the poi_statuses realtime channel would. */
 let emitStatus: (change: StatusChange) => void = () => {};
+/** Delivers a message from the realtime server about that channel. */
+let emitSystem: (message: { extension: string; status: string }) => void = () => {};
 
 vi.mock('@/integrations/supabase/client', () => {
   const builder = (table: string) => {
@@ -46,8 +48,9 @@ vi.mock('@/integrations/supabase/client', () => {
     return b;
   };
   const channel = {
-    on: (_type: string, filter: { table?: string }, handler: typeof emitStatus) => {
+    on: (type: string, filter: { table?: string }, handler: (payload: unknown) => void) => {
       if (filter.table === 'poi_statuses') emitStatus = handler;
+      if (type === 'system') emitSystem = handler;
       return channel;
     },
     subscribe: () => channel,
@@ -126,6 +129,9 @@ const panel = async (heading: string) =>
   within((await screen.findByRole('heading', { name: heading })).closest('section')!);
 const status = (over: Record<string, unknown> = {}) =>
   ({ event_id: 'evt-1', poi_id: 'w1', state: 'low', note: 'Two jugs left', updated_by_name: 'Sam', updated_at: at, ...over });
+/** What the server sends once status changes start flowing, on every join. */
+const statusesGoLive = () => emitSystem({ extension: 'postgres_changes', status: 'ok' });
+const statusLoads = () => ops.filter((o) => o.table === 'poi_statuses' && o.action === 'select').length;
 const activityFeed = async () =>
   within((await screen.findByRole('heading', { name: 'Activity' })).closest('section')!);
 
@@ -160,6 +166,51 @@ describe('EventOpsCenter', () => {
   it('asks for a draft to be published first', async () => {
     renderPage({ status: 'draft' });
     expect(await screen.findByRole('heading', { name: 'Publish this event first' })).toBeTruthy();
+  });
+
+  describe('when the live connection joins', () => {
+    it('picks up changes missed while it was down', async () => {
+      renderPage();
+      expect(await screen.findByText(/Two jugs left/)).toBeTruthy();
+      expect(statusLoads()).toBe(1);
+
+      tables.poi_statuses = [status({ state: 'closed', note: 'Out of water' })];
+      act(statusesGoLive);
+      expect(await screen.findByText(/Out of water/)).toBeTruthy();
+      expect(screen.queryByText(/Two jugs left/)).toBeNull();
+
+      // And again on the next drop, this time with the status removed.
+      tables.poi_statuses = [];
+      act(statusesGoLive);
+      expect(await screen.findByText('Waiting for the first volunteer update')).toBeTruthy();
+      expect(statusLoads()).toBe(3);
+    });
+
+    it('loads again if it joins while the first load is running', async () => {
+      let release = () => {};
+      statusesGate = new Promise((resolve) => { release = resolve; });
+      renderPage();
+      await waitFor(() => expect(statusLoads()).toBe(1));
+      // The first load has already read w1 as Low. It closes before the join.
+      tables.poi_statuses = [status({ state: 'closed', note: 'Out of water' })];
+      act(() => { statusesGoLive(); statusesGoLive(); });
+      expect(statusLoads()).toBe(1);
+
+      await act(async () => { release(); });
+      expect(await screen.findByText(/Out of water/)).toBeTruthy();
+      expect(screen.queryByText(/Two jugs left/)).toBeNull();
+      expect(statusLoads()).toBe(2);
+    });
+
+    it('ignores messages that are not about status changes going live', async () => {
+      renderPage();
+      expect(await screen.findByText(/Two jugs left/)).toBeTruthy();
+      act(() => {
+        emitSystem({ extension: 'postgres_changes', status: 'error' });
+        emitSystem({ extension: 'system', status: 'ok' });
+      });
+      expect(statusLoads()).toBe(1);
+    });
   });
 
   describe('when a panel fails to load', () => {
@@ -280,7 +331,35 @@ describe('EventOpsCenter', () => {
         expect(screen.getByText(/Out of water/)).toBeTruthy();
         expect(screen.queryByText(/Two jugs left/)).toBeNull();
         expect(screen.queryByText(/All good/)).toBeNull();
-        expect(ops.filter((o) => o.table === 'poi_statuses' && o.action === 'select')).toHaveLength(2);
+        expect(statusLoads()).toBe(2);
+      });
+
+      it('says the list may be out of date when a reload fails', async () => {
+        failing.clear();
+        renderPage();
+        expect(await screen.findByText(/Two jugs left/)).toBeTruthy();
+
+        failing.add('poi_statuses');
+        act(statusesGoLive);
+        const { alert, retry } = await findLoadError("Couldn't refresh live statuses");
+        expect(within(alert).getByText(/This list may be out of date\./)).toBeTruthy();
+        expect(screen.getByText(/Two jugs left/)).toBeTruthy();
+        expect((await panel('Override status')).getByText('Currently Low')).toBeTruthy();
+
+        failing.clear();
+        tables.poi_statuses = [status({ state: 'closed', note: 'Out of water' })];
+        retry();
+        expect(await screen.findByText(/Out of water/)).toBeTruthy();
+        expect(screen.queryByRole('alert')).toBeNull();
+      });
+
+      it('recovers from a failed first load when the connection goes live', async () => {
+        renderPage();
+        await findLoadError("Couldn't load live statuses");
+        failing.clear();
+        act(statusesGoLive);
+        expect(await screen.findByText(/Two jugs left/)).toBeTruthy();
+        expect(screen.queryByRole('alert')).toBeNull();
       });
     });
 
