@@ -4,7 +4,7 @@
 // under api/ because Vercel only packages api/ into the serverless
 // functions (see homepageSchema.ts). Keep it dependency-free.
 //
-// Four places can't import it and need changing by hand:
+// Five places can't import it and need changing by hand:
 //   - Stripe: the Price behind STRIPE_PRICE_ID is what customers are
 //     actually charged.
 //   - The database: enforce_pro_event_gates() enforces the free limits and
@@ -12,7 +12,9 @@
 //   - supabase/functions/lifecycle-emails/copy.ts, which also needs a
 //     redeploy.
 //   - Saved edits to those emails, made in /admin/emails.
-// src/lib/plans.test.ts fails if the function or copy.ts falls out of step.
+//   - public/llms.txt, which quotes the price and the limits.
+// src/lib/plans.test.ts fails if the function, copy.ts or llms.txt falls
+// out of step. Steps in order: docs/runbooks/price-and-limits.md
 
 /** One-time price of Pro for one event, in US dollars. */
 export const PRO_PRICE_USD = 49;

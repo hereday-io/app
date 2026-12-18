@@ -10,3 +10,10 @@ verify_jwt = false
 # Supabase session. The HMAC-signed token IS the auth; no JWT required.
 [functions.unsubscribe]
 verify_jwt = false
+
+# Lifecycle emails — pg_cron calls it with a shared secret from Vault
+# (x-cron-secret) and no Supabase JWT. Admin calls are checked inside the
+# function. Without this line a CLI deploy turns the gate on and the daily
+# run fails with a 401.
+[functions.lifecycle-emails]
+verify_jwt = false
