@@ -18,12 +18,15 @@ const LiveStatusesPanel = ({
   event,
   statuses,
   loadError,
+  hasLoaded,
   onRetry,
   onOpenStatusDialog,
 }: {
   event: OpsEvent;
   statuses: Map<string, { state: string; note: string | null; updated_by_name: string | null; updated_at: string; poi_id: string }>;
   loadError: string | null;
+  /** The full list has loaded before, so an error means it may be out of date. */
+  hasLoaded: boolean;
   onRetry: () => Promise<void>;
   onOpenStatusDialog: () => void;
 }) => {
@@ -84,13 +87,13 @@ const LiveStatusesPanel = ({
         </span>
       </header>
 
-      {/* Rows here arrived live after the load failed. */}
+      {/* If the list never loaded, the rows here all arrived live. */}
       {loadError && (
         <PanelLoadError
           inline
           className="px-5 py-2.5 border-b border-border"
-          title="Couldn't load earlier statuses"
-          message={`This list is incomplete. ${loadError}`}
+          title={hasLoaded ? "Couldn't refresh live statuses" : "Couldn't load earlier statuses"}
+          message={`${hasLoaded ? 'This list may be out of date.' : 'This list is incomplete.'} ${loadError}`}
           onRetry={onRetry}
         />
       )}

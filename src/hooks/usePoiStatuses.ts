@@ -13,14 +13,17 @@ import type { PoiStatus } from '@/types/mapEditor';
  *   2. postgres_changes subscription on INSERT/UPDATE/DELETE of
  *      poi_statuses filtered by event_id, merging into state as
  *      deltas arrive.
+ *   3. Another SELECT each time that subscription goes live. Changes made
+ *      while it was down, or before it first started, are never replayed.
  *
  * Returns `statuses`, a Map keyed by poi_id. Consumers look up their
  * POI's status and update marker overlays / popover copy accordingly.
  *
- * If the SELECT fails, `loadError` holds the raw error until a `retry`
- * succeeds. Realtime rows still arrive meanwhile, so `statuses` can be
- * partly filled while `loadError` is set. The public map ignores it
- * (unknown = open); the Ops Center must show it.
+ * If a SELECT fails, `loadError` holds the raw error until a later one
+ * succeeds, and `statuses` keeps what it had. `hasLoaded` says what that is:
+ * a full list that may be out of date, or (if no SELECT has succeeded yet)
+ * only the rows realtime has delivered. The public map ignores both
+ * (unknown = open); the Ops Center must show the error.
  *
  * Pattern mirrors useTrackingSubscription — same channel + cleanup
  * lifecycle, different subscription source (postgres_changes vs.
@@ -29,11 +32,13 @@ import type { PoiStatus } from '@/types/mapEditor';
 export function usePoiStatuses(eventId: string | null, enabled: boolean = true) {
   const [statuses, setStatuses] = useState<Map<string, PoiStatus>>(new Map());
   const [loadError, setLoadError] = useState<unknown>(null);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const channelRef = useRef<RealtimeChannel | null>(null);
   const loadRef = useRef<() => Promise<void>>(() => Promise.resolve());
 
   useEffect(() => {
     setLoadError(null);
+    setHasLoaded(false);
     if (!eventId || !enabled) {
       setStatuses(new Map());
       return;
@@ -72,16 +77,35 @@ export function usePoiStatuses(eventId: string | null, enabled: boolean = true) 
         return next;
       });
       setLoadError(null);
+      setHasLoaded(true);
     };
-    // A retry while one is already running joins it, so the set above only
-    // ever belongs to one load.
+    // Set when the subscription goes live during a load. That load may have
+    // read the table too early, so it needs another one after it.
+    let loadAgain = false;
+    const loadUntilCurrent = async () => {
+      do {
+        loadAgain = false;
+        await load();
+      } while (loadAgain && !cancelled);
+    };
+    // A retry while one is already running joins it, so changedDuringLoad
+    // only ever belongs to one load.
     let inFlight: Promise<void> | null = null;
-    loadRef.current = () => (inFlight ??= load().finally(() => { inFlight = null; }));
+    loadRef.current = () => (inFlight ??= loadUntilCurrent().finally(() => { inFlight = null; }));
+    // Don't wait for the subscription: it can be slow, or never connect.
     void loadRef.current();
 
     // 2. Subscribe to realtime changes.
     const channel = supabase
       .channel(`poi-statuses:${eventId}`)
+      // 3. Reload when changes start flowing. The server sends this message
+      // after every join, and after re-subscribing on its own. subscribe()'s
+      // SUBSCRIBED status is too early: it comes before changes flow.
+      .on('system', {}, (message: { extension?: string; status?: string }) => {
+        if (cancelled || message.extension !== 'postgres_changes' || message.status !== 'ok') return;
+        loadAgain = true;
+        void loadRef.current();
+      })
       .on(
         // @ts-expect-error — supabase-js v2 typings for postgres_changes
         // expect a narrow literal and get picky; runtime is correct.
@@ -127,5 +151,5 @@ export function usePoiStatuses(eventId: string | null, enabled: boolean = true) 
 
   const retry = useCallback(() => loadRef.current(), []);
 
-  return { statuses, loadError, retry };
+  return { statuses, loadError, hasLoaded, retry };
 }
