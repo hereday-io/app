@@ -131,6 +131,7 @@ test('screening skips known, burned and rejected races', () => {
     { slug: 'lake-zurich-jingle-2025', race_name: 'Lake Zurich Jingle', race_date: '2025-12-13', stage: 'closed', outcome: 'no_response' },
     { slug: 'dnc-dash', race_name: 'DNC Dash', race_date: '2025-05-01', stage: 'closed', outcome: 'other', is_dnc: true },
     { slug: 'mapped-mile-2025', race_name: 'Mapped Mile', race_date: '2025-12-06', stage: 'closed', outcome: 'has_map' },
+    { slug: 'opted-out-5k-2026', race_name: 'Opted Out 5K', race_date: '2026-05-01', stage: 'closed', outcome: 'no_response', email_opted_out_at: '2026-12-18T02:17:00Z' },
   ];
   const rejected = [{ race_name: 'Huge Holiday Half', year: 2027, reason: '4,000 runners', on: '2026-10-12' }];
   const known = { deals, rejected };
@@ -139,6 +140,7 @@ test('screening skips known, burned and rejected races', () => {
   assert.match(screenRace({ race_name: 'Elgin Elf Run', race_date: '2026-12-05' }, known), /closed as not_interested/);
   assert.equal(screenRace({ race_name: 'Lake Zurich Jingle', race_date: '2026-12-12' }, known), null, 'no reply last year → pitch again');
   assert.match(screenRace({ race_name: 'DNC Dash', race_date: '2027-05-01' }, known), /Do not contact/);
+  assert.match(screenRace({ race_name: 'Opted Out 5K', race_date: '2027-05-01' }, known), /Unsubscribed from our emails/);
   assert.match(screenRace({ race_name: 'Huge Holiday Half', race_date: '2027-01-02' }, known), /4,000 runners/);
   assert.equal(screenRace({ race_name: 'Huge Holiday Half', race_date: '2028-01-01' }, known), null, 'rejections are per year');
   assert.equal(screenRace({ race_name: 'Mapped Mile', race_date: '2026-12-05' }, known), null, 'has a map → tier 2 next year');

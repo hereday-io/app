@@ -231,5 +231,8 @@ export const OUTBOUND_ACTIVITIES: readonly string[] = [
   'form_submitted',
 ];
 
+/** The outbound ones that land in an inbox: off limits once someone unsubscribes. */
+export const EMAIL_ACTIVITIES: readonly string[] = ['email_sent', 'followup_sent', 'form_submitted'];
+
 export const isOneOf = <T extends string>(list: readonly T[], value: unknown): value is T =>
   typeof value === 'string' && (list as readonly string[]).includes(value);

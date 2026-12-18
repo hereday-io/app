@@ -17,6 +17,7 @@ export type CrmErrorCode =
   | 'CR002' // do not contact
   | 'CR003' // changed since you opened it
   | 'CR004' // duplicate deal
+  | 'CR005' // unsubscribed from email
   | string;
 
 export class CrmError extends Error {
@@ -33,7 +34,7 @@ export class CrmError extends Error {
  * PGRST202 is PostgREST's "no such function": the migration isn't applied.
  */
 export const NON_RETRYABLE: readonly string[] = [
-  '42501', 'P0002', '22023', '23514', '23505', 'CR001', 'CR002', 'CR003', 'CR004', 'PGRST202',
+  '42501', 'P0002', '22023', '23514', '23505', 'CR001', 'CR002', 'CR003', 'CR004', 'CR005', 'PGRST202',
 ];
 
 const friendly = (code: string, message: string): string => {

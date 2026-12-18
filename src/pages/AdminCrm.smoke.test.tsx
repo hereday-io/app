@@ -48,6 +48,7 @@ const baseDeal = (over: Partial<Deal>): Deal => ({
   next_step_at: '2026-10-08',
   is_due: true,
   is_dnc: false,
+  email_opted_out_at: null,
   fit_flags: [],
   map_type: 'image',
   course_map_url: null,
@@ -141,6 +142,26 @@ const deals: Deal[] = [
     draft_play: 'built',
     hereday_link: null,
   }),
+  baseDeal({
+    id: 'd-5',
+    slug: 'opted-out-race',
+    race_name: 'Opted Out Race',
+    race_date: '2027-04-10',
+    stage: 'new',
+    effective_stage: 'new',
+    owner_id: 'u-me',
+    owner_name: 'Me',
+    is_mine: true,
+    can_view_details: true,
+    contact_email: 'lee@example.org',
+    is_due: false,
+    next_step_at: null,
+    sent_at: null,
+    has_draft: true,
+    draft_play: 'built',
+    gmail_draft_id: 'r-1',
+    email_opted_out_at: '2026-12-18T18:00:00Z',
+  }),
 ];
 
 const detailFor = (deal: Deal): DealDetail => ({
@@ -176,7 +197,7 @@ vi.mock('@/lib/crm/rpc', async () => {
         case 'crm_list_staff':
           return [{ user_id: 'u-kevin', email: 'k@x.io', display_name: 'Kevin', role: 'admin' }];
         case 'crm_list_signups':
-          return [{ user_id: 'u-x', email: 'x@y.z', display_name: null, organization_name: null, signed_up_at: '2026-10-01', utm_source: null, first_referrer: null, events: [], suggestions: [] }];
+          return [{ user_id: 'u-x', email: 'x@y.z', display_name: null, organization_name: null, signed_up_at: '2026-10-01', utm_source: null, first_referrer: null, email_opted_out_at: '2026-12-18T18:00:00Z', events: [], suggestions: [] }];
         case 'crm_get_draft':
           return {
             deal_id: args.p_deal_id, play: 'built', subject: 'Made you a course map for Drafted Race',
@@ -300,6 +321,29 @@ describe('AdminCrm', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Draft ready' }));
     expect(screen.queryByText('Glenview Gobbler')).not.toBeInTheDocument();
     expect(screen.getByText('Pool Race')).toBeInTheDocument();
+  });
+
+  it('flags someone who unsubscribed, and offers no way to email them', async () => {
+    const list = renderAt('/admin/crm');
+    const row = (await screen.findByText('Opted Out Race')).closest('tr')!;
+    expect(within(row).getByText('No email')).toBeInTheDocument();
+    expect(within(row).queryByText('draft ready')).not.toBeInTheDocument();
+    list.unmount();
+
+    renderAt('/admin/crm/opted-out-race');
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/Unsubscribed from Hereday emails on Dec 18, 2026/)).toHaveTextContent(/Calls are OK\. Delete the draft waiting in Gmail\./);
+    expect(within(dialog).queryByRole('heading', { name: 'Draft' })).not.toBeInTheDocument();
+    expect(within(dialog).getByText('lee@example.org')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('link', { name: 'lee@example.org' })).not.toBeInTheDocument();
+    // Calls stay open, so the deal can still be worked.
+    expect(within(dialog).getByRole('button', { name: /Log activity/ })).toBeEnabled();
+  });
+
+  it('shows who unsubscribed under Signups', async () => {
+    renderAt('/admin/crm');
+    fireEvent.mouseDown(await screen.findByRole('tab', { name: /Signups/ }), { button: 0 });
+    expect(await screen.findByText(/· unsubscribed/)).toBeInTheDocument();
   });
 
   it('makes each race name a real link to its deal', async () => {

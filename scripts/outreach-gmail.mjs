@@ -218,8 +218,9 @@ async function push() {
   const why = (d) =>
     !d.lead.slug ? 'not your deal in the CRM (claim it first)'
       : d.lead.is_dnc ? 'do not contact'
+        : d.lead.email_opted_out_at ? 'unsubscribed from our emails (call instead; delete any draft already in Gmail)'
         : d.blockers.join(', ');
-  const ready = drafts.filter((d) => !d.sent && d.lead.slug && !d.lead.is_dnc && d.blockers.length === 0);
+  const ready = drafts.filter((d) => !d.sent && d.lead.slug && !d.lead.is_dnc && !d.lead.email_opted_out_at && d.blockers.length === 0);
   const skipped = drafts.filter((d) => !d.sent && !ready.includes(d));
 
   if (!ready.length) {

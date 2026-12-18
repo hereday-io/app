@@ -79,7 +79,7 @@ function printDeals(deals) {
   console.log(`${pad('SLUG', 34)} ${pad('STAGE', 12)} ${pad('OWNER', 10)} ${pad('NEXT', 10)} RACE`);
   for (const d of deals) {
     console.log(
-      `${pad(d.slug, 34)} ${pad(d.effective_stage + (d.is_dnc ? '!DNC' : ''), 12)} ${pad(d.is_mine ? 'you' : d.owner_name ?? '—', 10)} ` +
+      `${pad(d.slug, 34)} ${pad(d.effective_stage + (d.is_dnc ? '!DNC' : d.email_opted_out_at ? '!UNSUB' : ''), 12)} ${pad(d.is_mine ? 'you' : d.owner_name ?? '—', 10)} ` +
         `${pad(d.next_step_at ?? '', 10)} ${d.race_name}${d.town ? ` (${d.town})` : ''}`,
     );
   }
@@ -233,7 +233,7 @@ const commands = {
     out(flags, detail, (d) => {
       const x = d.deal;
       console.log(`${x.race_name} — ${x.slug}`);
-      console.log(`  stage      ${x.effective_stage}${x.outcome ? ` (${x.outcome})` : ''}${x.is_dnc ? '  DO NOT CONTACT' : ''}`);
+      console.log(`  stage      ${x.effective_stage}${x.outcome ? ` (${x.outcome})` : ''}${x.is_dnc ? '  DO NOT CONTACT' : x.email_opted_out_at ? `  UNSUBSCRIBED ${x.email_opted_out_at.slice(0, 10)}: no email or forms, calls OK` : ''}`);
       console.log(`  owner      ${x.is_mine ? 'you' : x.owner_name ?? 'unclaimed'}${x.claim_expires_at ? `, claim ends ${x.claim_expires_at.slice(0, 10)}` : ''}`);
       console.log(`  race       ${[x.race_date, x.town, x.tier && `tier ${x.tier}`].filter(Boolean).join(' · ')}`);
       if (d.allowed.view_details) {
@@ -259,7 +259,7 @@ const commands = {
     if (!Number.isInteger(n) || n < 1) throw new CrmCliError(`Usage: ${CLI} next <count> [--claim]`);
     const c = await connect();
     const deals = await listDeals(c);
-    const open = (d) => d.stage === 'new' && !d.is_dnc;
+    const open = (d) => d.stage === 'new' && !d.is_dnc && !d.email_opted_out_at;
     const picked = [
       ...deals.filter((d) => open(d) && d.is_mine),
       ...deals.filter((d) => open(d) && !d.is_mine && d.claim_open),
@@ -594,7 +594,7 @@ const commands = {
   async drafts(_, flags) {
     const c = await connect();
     const deals = (await listDeals(c)).filter(
-      (d) => d.stage === 'new' && !d.is_dnc && (d.has_email || d.has_contact_form) && (!flags.pending || !d.has_draft),
+      (d) => d.stage === 'new' && !d.is_dnc && !d.email_opted_out_at && (d.has_email || d.has_contact_form) && (!flags.pending || !d.has_draft),
     );
     out(flags, deals, (rows) => {
       if (!rows.length) return console.log(flags.pending ? '(every new lead has a draft)' : '(none)');
@@ -630,6 +630,7 @@ const commands = {
       const deal = bySlug.get(String(row?.slug ?? '').trim());
       if (row?.slug && !deal) errors.push('no open deal with that slug.');
       if (deal?.is_dnc) errors.push('do not contact.');
+      else if (deal?.email_opted_out_at) errors.push('unsubscribed from email.');
       if (deal && !deal.can_view_details) errors.push(`owned by ${deal.owner_name}; only they or an admin can draft it.`);
       return { slug: row?.slug ?? '(no slug)', deal, row, errors, action: deal?.has_draft ? 'replace' : 'create' };
     });
@@ -684,7 +685,7 @@ const commands = {
       'owner_name', 'claimed_at', 'account_name', 'org_type', 'org_description', 'contact_name', 'contact_role',
       'contact_email', 'email_source', 'contact_phone', 'phone_source', 'channel', 'course_map_url', 'map_type',
       'hereday_link', 'gmail_draft_id', 'sent_at', 'followed_up_at', 'next_step', 'next_step_at', 'objection',
-      'fit_flags', 'is_dnc', 'dnc_reason', 'map_built', 'signed_up_at', 'paid_at', 'notes',
+      'fit_flags', 'is_dnc', 'dnc_reason', 'email_opted_out_at', 'map_built', 'signed_up_at', 'paid_at', 'notes',
     ];
     const cell = (v) => {
       const s = v === null || v === undefined ? '' : Array.isArray(v) ? v.join('|') : String(v);

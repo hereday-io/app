@@ -43,6 +43,8 @@ export interface Deal {
   next_step_at: string | null;
   is_due: boolean;
   is_dnc: boolean;
+  /** When the person unsubscribed from Hereday emails. No email or forms after it; calls are fine. */
+  email_opted_out_at: string | null;
   fit_flags: FitFlag[];
   map_type: MapType | null;
   course_map_url: string | null;
@@ -209,6 +211,7 @@ export interface Signup {
   signed_up_at: string;
   utm_source: string | null;
   first_referrer: string | null;
+  email_opted_out_at: string | null;
   events: SignupEvent[];
   suggestions: SignupSuggestion[];
 }

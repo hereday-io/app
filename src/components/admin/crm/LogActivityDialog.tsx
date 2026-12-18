@@ -15,9 +15,11 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { useCrmAction } from '@/hooks/crm/useCrm';
 import { todayIso } from '@/lib/crm/format';
+import { unsubscribedBy } from '@/lib/crm/optOut';
 import type { Deal } from '@/lib/crm/types';
 import {
   ACTIVITY_LABELS,
+  EMAIL_ACTIVITIES,
   LOGGABLE_ACTIVITIES,
   OUTBOUND_ACTIVITIES,
   type LoggableActivity,
@@ -59,6 +61,7 @@ const LogActivityDialog = ({ deal, open, onOpenChange, initialType = 'note' }: L
 
   const wantsQuote = type === 'reply' || type === 'objection';
   const blocked = deal.is_dnc && OUTBOUND_ACTIVITIES.includes(type);
+  const emailBlocked = !deal.is_dnc && EMAIL_ACTIVITIES.includes(type) && unsubscribedBy(deal, date);
   const hasBody = body.trim().length > 0;
   const hasQuote = quote.trim().length > 0;
   const valid =
@@ -125,6 +128,11 @@ const LogActivityDialog = ({ deal, open, onOpenChange, initialType = 'note' }: L
               This contact asked not to be contacted. Outreach can't be logged.
             </p>
           )}
+          {emailBlocked && (
+            <p className="text-sm text-destructive">
+              They unsubscribed from Hereday emails, so email can't be logged from then on. Calls can.
+            </p>
+          )}
 
           {wantsQuote && (
             <div className="space-y-1.5">
@@ -151,7 +159,7 @@ const LogActivityDialog = ({ deal, open, onOpenChange, initialType = 'note' }: L
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={log.isPending}>
             Cancel
           </Button>
-          <Button onClick={save} disabled={!valid || blocked || log.isPending}>
+          <Button onClick={save} disabled={!valid || blocked || emailBlocked || log.isPending}>
             {log.isPending ? 'Saving…' : 'Log it'}
           </Button>
         </DialogFooter>

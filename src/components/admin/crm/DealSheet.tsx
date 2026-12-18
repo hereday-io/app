@@ -7,6 +7,7 @@ import {
   Hand,
   ListChecks,
   Link2,
+  MailX,
   MessageSquarePlus,
   Undo2,
 } from 'lucide-react';
@@ -19,6 +20,7 @@ import type { DealDetail } from '@/lib/crm/types';
 import { daysUntil, fmtDate, fmtShort } from '@/lib/crm/format';
 import { ORG_TYPE_LABELS } from '@/lib/crm/vocab';
 import { CUSTOMER_STAGES } from '@/lib/crm/pipeline';
+import { canEmail } from '@/lib/crm/optOut';
 import StageBadge from './StageBadge';
 import HeredayStatus from './HeredayStatus';
 import ContactSection from './ContactSection';
@@ -174,7 +176,7 @@ const DealSheet = ({ slug, isAdmin, onClose }: DealSheetProps) => {
             <SheetHeader className="space-y-1.5 text-left">
               <div className="flex items-start gap-2 flex-wrap pr-8">
                 <SheetTitle className="font-display text-[22px] leading-tight">{deal.race_name}</SheetTitle>
-                <StageBadge stage={deal.effective_stage} outcome={deal.outcome} dnc={deal.is_dnc} className="mt-1" />
+                <StageBadge stage={deal.effective_stage} outcome={deal.outcome} dnc={deal.is_dnc} unsubscribed={!!deal.email_opted_out_at} className="mt-1" />
               </div>
               <SheetDescription className="text-[13px]">
                 {[
@@ -201,6 +203,17 @@ const DealSheet = ({ slug, isAdmin, onClose }: DealSheetProps) => {
                     <> “{detail.contact?.dnc_reason ?? detail.account?.dnc_reason}”</>
                   )}{' '}
                   No outreach of any kind.
+                </span>
+              </div>
+            )}
+
+            {deal.email_opted_out_at && !deal.is_dnc && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-900 flex gap-2">
+                <MailX className="h-4 w-4 shrink-0 mt-px" />
+                <span>
+                  Unsubscribed from Hereday emails on {fmtDate(deal.email_opted_out_at)}. Don't email them or use their contact
+                  form. Calls are OK.
+                  {deal.gmail_draft_id && !deal.sent_at && ' Delete the draft waiting in Gmail.'}
                 </span>
               </div>
             )}
@@ -269,7 +282,7 @@ const DealSheet = ({ slug, isAdmin, onClose }: DealSheetProps) => {
               <ContactSection detail={detail} />
             </Section>
 
-            {deal.has_draft && !isCustomer && (
+            {deal.has_draft && !isCustomer && canEmail(deal) && (
               <Section title="Draft">
                 <DraftSection detail={detail} />
               </Section>

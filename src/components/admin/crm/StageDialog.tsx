@@ -15,6 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { useCrmAction } from '@/hooks/crm/useCrm';
 import { todayIso } from '@/lib/crm/format';
+import { unsubscribedBy } from '@/lib/crm/optOut';
 import type { Deal } from '@/lib/crm/types';
 import { OUTCOMES, OUTCOME_LABELS, STAGES, STAGE_LABELS, type Outcome, type Stage } from '@/lib/crm/vocab';
 
@@ -50,6 +51,11 @@ const StageDialog = ({ deal, open, onOpenChange }: StageDialogProps) => {
   const needsOutcome = stage === 'closed';
   const canSave = !setStage.isPending && (!needsOutcome || !!outcome) && note.length <= 10000;
   const outboundBlocked = deal.is_dnc && ['drafted', 'sent', 'followed_up'].includes(stage);
+  // A send from before they unsubscribed can still be recorded, by its date.
+  const emailBlocked =
+    !deal.is_dnc &&
+    stage !== deal.stage &&
+    (stage === 'drafted' ? !!deal.email_opted_out_at : DATED.includes(stage) && unsubscribedBy(deal, date));
 
   const save = () => {
     setStage.mutate(
@@ -98,6 +104,12 @@ const StageDialog = ({ deal, open, onOpenChange }: StageDialogProps) => {
             {outboundBlocked && (
               <p className="text-xs text-destructive">This contact asked not to be contacted.</p>
             )}
+            {emailBlocked && (
+              <p className="text-xs text-destructive">
+                They unsubscribed from Hereday emails.{' '}
+                {stage === 'drafted' ? 'Call instead, and log the call.' : 'If you called them, use Log activity: it moves the stage.'}
+              </p>
+            )}
           </div>
 
           {needsOutcome && (
@@ -140,7 +152,7 @@ const StageDialog = ({ deal, open, onOpenChange }: StageDialogProps) => {
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={setStage.isPending}>
             Cancel
           </Button>
-          <Button onClick={save} disabled={!canSave || outboundBlocked}>
+          <Button onClick={save} disabled={!canSave || outboundBlocked || emailBlocked}>
             {setStage.isPending ? 'Saving…' : 'Save'}
           </Button>
         </DialogFooter>

@@ -34,7 +34,13 @@ try {
   process.exit(1);
 }
 // Drafts for deals you don't own (or no longer own) aren't yours to send.
-const cards = readDrafts(leads).filter((c) => c.lead.slug);
+const mine = readDrafts(leads).filter((c) => c.lead.slug);
+// Nor is anything to someone who asked us to stop, even if it was written before.
+const offLimits = (c) => !c.sent && (c.lead.is_dnc || c.lead.email_opted_out_at);
+const cards = mine.filter((c) => !offLimits(c));
+for (const c of mine.filter(offLimits)) {
+  console.log(`Left out ${c.slug}: ${c.lead.is_dnc ? 'do not contact' : 'unsubscribed from our emails'}. Delete any draft already in Gmail.`);
+}
 
 /* ---------- funnel ---------- */
 
