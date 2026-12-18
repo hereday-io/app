@@ -5,6 +5,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart';
 import { useEventAnalytics } from '@/hooks/useEventAnalytics';
 import { Button } from '@/components/ui/button';
+import { LIVE_TRACKING_ENABLED } from '@/lib/featureFlags';
 
 interface EventAnalyticsSheetProps {
   open: boolean;
@@ -120,34 +121,37 @@ const EventAnalyticsSheet = ({ open, onOpenChange, eventId, eventName, isPro }: 
                 </CardContent>
               </Card>
 
-              {/* Live Tracking */}
-              <Card className={!isPro ? 'opacity-60' : ''}>
-                <CardContent className="p-4">
-                  <div className="flex items-center gap-2 mb-2">
-                    <div className="h-7 w-7 rounded-lg bg-amber-500/10 flex items-center justify-center">
-                      {isPro ? (
-                        <Navigation className="h-3.5 w-3.5 text-amber-500" />
-                      ) : (
-                        <Lock className="h-3.5 w-3.5 text-amber-500" />
-                      )}
+              {/* Live Tracking. Not pitched as a Pro feature while it is paused
+                  (see featureFlags); Pro events keep their recorded numbers. */}
+              {(isPro || LIVE_TRACKING_ENABLED) && (
+                <Card className={!isPro ? 'opacity-60' : ''}>
+                  <CardContent className="p-4">
+                    <div className="flex items-center gap-2 mb-2">
+                      <div className="h-7 w-7 rounded-lg bg-amber-500/10 flex items-center justify-center">
+                        {isPro ? (
+                          <Navigation className="h-3.5 w-3.5 text-amber-500" />
+                        ) : (
+                          <Lock className="h-3.5 w-3.5 text-amber-500" />
+                        )}
+                      </div>
+                      <span className="text-xs font-medium text-muted-foreground">Tracking</span>
                     </div>
-                    <span className="text-xs font-medium text-muted-foreground">Tracking</span>
-                  </div>
-                  {isPro ? (
-                    <>
-                      <div className="text-3xl font-display font-bold text-foreground">{data.tracking_sessions}</div>
-                      <p className="text-[10px] text-muted-foreground mt-1.5">
-                        <span className="font-semibold text-foreground">{data.tracking_runners}</span> unique runners
-                      </p>
-                    </>
-                  ) : (
-                    <>
-                      <div className="text-sm font-medium text-muted-foreground mt-1">Pro feature</div>
-                      <p className="text-[10px] text-muted-foreground mt-1">Unlock Pro to see tracking stats</p>
-                    </>
-                  )}
-                </CardContent>
-              </Card>
+                    {isPro ? (
+                      <>
+                        <div className="text-3xl font-display font-bold text-foreground">{data.tracking_sessions}</div>
+                        <p className="text-[10px] text-muted-foreground mt-1.5">
+                          <span className="font-semibold text-foreground">{data.tracking_runners}</span> unique runners
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <div className="text-sm font-medium text-muted-foreground mt-1">Pro feature</div>
+                        <p className="text-[10px] text-muted-foreground mt-1">Unlock Pro to see tracking stats</p>
+                      </>
+                    )}
+                  </CardContent>
+                </Card>
+              )}
             </div>
 
             {/* Sponsors — per-POI impressions + clicks + promo copies.
