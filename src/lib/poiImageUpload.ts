@@ -1,4 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
+import type { RoutePoi } from '@/types/mapEditor';
 
 /**
  * Converts a base64 data URL into a Blob for upload.
@@ -51,4 +52,52 @@ export async function uploadPoiImage(
  */
 export function isDataUrl(value: string | undefined): boolean {
   return !!value && value.startsWith('data:');
+}
+
+/**
+ * Uploads every image still held as a base64 data URL: the marker photo and
+ * the sponsor logo. An image that fails to upload is dropped rather than
+ * saved as base64.
+ */
+export async function uploadPendingImages(
+  input: RoutePoi[],
+  userId: string,
+  eventId: string,
+): Promise<{ pois: RoutePoi[]; changed: boolean }> {
+  const out: RoutePoi[] = [];
+  let mutated = false;
+  for (const poi of input) {
+    let next = poi;
+    if (isDataUrl(next.imageDataUrl)) {
+      try {
+        const url = await uploadPoiImage(next.imageDataUrl!, userId, eventId, next.id);
+        next = { ...next, imageUrl: url, imageDataUrl: undefined };
+        mutated = true;
+      } catch (err) {
+        // If upload fails, drop the base64 rather than persist it. The
+        // user keeps the in-memory preview until the next edit.
+        console.error('POI image upload failed', err);
+        next = { ...next, imageDataUrl: undefined };
+        mutated = true;
+      }
+    }
+    if (isDataUrl(next.sponsor?.logoDataUrl)) {
+      try {
+        const url = await uploadPoiImage(
+          next.sponsor!.logoDataUrl!,
+          userId,
+          eventId,
+          `${next.id}-sponsor`,
+        );
+        next = { ...next, sponsor: { ...next.sponsor!, logoUrl: url, logoDataUrl: undefined } };
+        mutated = true;
+      } catch (err) {
+        console.error('Sponsor logo upload failed', err);
+        next = { ...next, sponsor: { ...next.sponsor!, logoDataUrl: undefined } };
+        mutated = true;
+      }
+    }
+    out.push(next);
+  }
+  return { pois: out, changed: mutated };
 }
