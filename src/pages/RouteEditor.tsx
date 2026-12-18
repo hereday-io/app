@@ -11,7 +11,7 @@ import type { Coord, EventRoute, RoutePoi, PoiType } from '@/types/mapEditor';
 import { totalDistanceMiles, getSnappedRoute, getMileMarkers, snapToNearestRoute, ROUTE_COLORS, BASEMAP_OPTIONS } from '@/lib/geo';
 import { poiTone, POI_TYPES } from '@/lib/pois';
 import { uploadPoiImage, isDataUrl } from '@/lib/poiImageUpload';
-import { hasSponsorContent, FREE_BRANDED_SPONSOR_CAP } from '@/lib/sponsors';
+import { hasSponsorContent } from '@/lib/sponsors';
 import { parseRouteFile, trackToRoute } from '@/lib/routeImport';
 import {
   applyVertexMove, applyVertexInsert, applyVertexDelete,
@@ -37,7 +37,8 @@ import UpgradeModal, { type UpgradeTrigger } from '@/components/UpgradeModal';
 import EventLiveModal from '@/components/editor/EventLiveModal';
 import type { PublishResult } from '@/components/editor/PublishConfirmPopover';
 import { isUniqueViolation } from '@/lib/slug';
-import { PAYWALL_LIMITS, usePaywall } from '@/hooks/usePaywall';
+import { usePaywall } from '@/hooks/usePaywall';
+import { FREE_LIMITS } from '@/lib/plans';
 import { useCheckoutReturn } from '@/hooks/useCheckoutReturn';
 import { errorToast } from '@/lib/userFacingError';
 
@@ -1140,11 +1141,11 @@ const RouteEditor = () => {
           popoverRootsRef.current.set(poi.id, root);
           // Compute overflow lazily at open time — the set of sponsor
           // POIs can have changed since the marker was built. Soft
-          // wall: POIs with index >= FREE_BRANDED_SPONSOR_CAP in the
+          // wall: POIs with index >= FREE_LIMITS.brandedSponsors in the
           // branded list get the upgrade hint on free events.
           const brandedSponsors = pois.filter(hasSponsorContent);
           const myBrandedIdx = brandedSponsors.findIndex((p) => p.id === poi.id);
-          const sponsorOverflow = myBrandedIdx >= FREE_BRANDED_SPONSOR_CAP;
+          const sponsorOverflow = myBrandedIdx >= FREE_LIMITS.brandedSponsors;
           root.render(
             <PoiEditPopover
               poi={poi}
@@ -1834,7 +1835,7 @@ const RouteEditor = () => {
               if (!canAddRoute(base.length)) {
                 toast({
                   title: "Couldn't restore the route",
-                  description: `Free events have up to ${PAYWALL_LIMITS.routes} routes. Delete one, then try again.`,
+                  description: `Free events have up to ${FREE_LIMITS.routes} routes. Delete one, then try again.`,
                   variant: 'destructive',
                 });
                 return;

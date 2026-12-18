@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Crown, Route, MapPin, ImageIcon, Check, LayoutDashboard, Sparkles } from 'lucide-react';
-import { PAYWALL_LIMITS } from '@/hooks/usePaywall';
+import { FREE_LIMITS, PRO_PRICE } from '@/lib/plans';
 import { supabase } from '@/integrations/supabase/client';
 import { logEvent } from '@/lib/analytics';
 import { reportError } from '@/lib/posthog';
@@ -31,8 +31,8 @@ interface UpgradeModalProps {
 }
 
 const FEATURES = [
-  { icon: Route, text: `Unlimited routes per event (free: ${PAYWALL_LIMITS.routes})` },
-  { icon: MapPin, text: `Unlimited markers (free: ${PAYWALL_LIMITS.pois})` },
+  { icon: Route, text: `Unlimited routes per event (free: ${FREE_LIMITS.routes})` },
+  { icon: MapPin, text: `Unlimited markers (free: ${FREE_LIMITS.markers})` },
   { icon: ImageIcon, text: 'Custom event branding — logo & banner' },
   { icon: LayoutDashboard, text: 'Event Ops Center for race-day ops' },
   { icon: Sparkles, text: 'All branded sponsors visible publicly' },
@@ -42,11 +42,11 @@ const FEATURES = [
 const TRIGGER_COPY: Record<UpgradeTrigger, { headline: string; sub: string }> = {
   routes: {
     headline: 'Need more routes?',
-    sub: `Free events include up to ${PAYWALL_LIMITS.routes} routes. Unlock Pro for unlimited routes — perfect for marathon weekends and multi-day festivals.`,
+    sub: `Free events include up to ${FREE_LIMITS.routes} routes. Unlock Pro for unlimited routes — perfect for marathon weekends and multi-day festivals.`,
   },
   pois: {
     headline: 'Need more markers?',
-    sub: `Free events include ${PAYWALL_LIMITS.pois} markers. Unlock Pro to add as many water stations, parking spots, and more as you need.`,
+    sub: `Free events include ${FREE_LIMITS.markers} markers. Unlock Pro to add as many water stations, parking spots, and more as you need.`,
   },
   branding: {
     headline: 'Custom branding is a Pro feature',
@@ -148,7 +148,7 @@ const UpgradeModal = ({ open, onClose, trigger = 'manual', eventId, onBeforeRedi
               }}
             >
               <Crown className="h-4 w-4" />
-              {loading ? 'Redirecting to checkout…' : 'Unlock Pro for this event — $49'}
+              {loading ? 'Redirecting to checkout…' : `Unlock Pro for this event — ${PRO_PRICE}`}
             </Button>
             {checkoutFailed && (
               <p role="alert" className="text-xs text-destructive text-center mt-2">

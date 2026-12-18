@@ -28,6 +28,7 @@ import { fileURLToPath } from 'url';
 // The homepage is not served from here — `/` is static, so its schema is
 // baked into index.html by the homepageJsonLd plugin in vite.config.ts.
 import { PAGE_SCHEMAS } from '../_shared/pageSchemas.js';
+import { PRO_PRICE } from '../_shared/plans.js';
 
 const SITE_URL = 'https://hereday.io';
 const DEFAULT_OG_IMAGE = `${SITE_URL}/og-default.png`;
@@ -57,7 +58,7 @@ export const PAGE_META: Record<string, PageMeta> = {
   pro: {
     title: 'Hereday Pro for Race Directors — Event Ops Center, Branding & More',
     description:
-      'Hereday Pro adds the Event Ops Center, live volunteer status, unlimited routes, and your branding and sponsors to your race map. $49 per event, one time.',
+      `Hereday Pro adds the Event Ops Center, live volunteer status, unlimited routes, and your branding and sponsors to your race map. ${PRO_PRICE} per event, one time.`,
   },
   privacy: {
     title: 'Privacy Policy — Hereday',

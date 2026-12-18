@@ -11,6 +11,7 @@ import GoogleSignInButton from '@/components/GoogleSignInButton';
 import AuthLayout, { AUTH_LABEL } from '@/components/auth/AuthLayout';
 import { useSeoMeta } from '@/hooks/useSeoMeta';
 import { MIN_PASSWORD_LENGTH, userFacingError } from '@/lib/userFacingError';
+import { FREE_LIMITS, PRO_PRICE } from '@/lib/plans';
 
 // Lightweight password strength heuristic. We deliberately skip zxcvbn
 // (~400KB gzip) — the goal is a live signal that nudges users toward
@@ -114,12 +115,12 @@ const Signup = () => {
         icon={<Sparkles className="h-4 w-4" />}
         title="What you get on the free plan"
       >
-        Up to <b className="text-foreground font-medium">3 routes</b> and{' '}
-        <b className="text-foreground font-medium">30 markers</b> per event, unlimited events,
+        Up to <b className="text-foreground font-medium">{FREE_LIMITS.routes} routes</b> and{' '}
+        <b className="text-foreground font-medium">{FREE_LIMITS.markers} markers</b> per event, unlimited events,
         and a public share link.{' '}
         <span className="font-display font-semibold text-[10.5px] uppercase tracking-[0.07em] rounded-full px-2 py-[2px] bg-[hsl(45_93%_94%)] text-[hsl(32_65%_35%)] inline-flex items-center gap-1 align-[1px] ml-1">
           <Zap className="h-2.5 w-2.5" />
-          Pro $49/event
+          Pro {PRO_PRICE}/event
         </span>{' '}
         when you need more.
       </InfoCallout>

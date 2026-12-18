@@ -2,6 +2,7 @@ import { useState, useRef } from 'react';
 import { Upload, X, Crown, ImageIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
+import { PRO_PRICE } from '@/lib/plans';
 
 type BrandingStyle = 'none' | 'corner' | 'banner' | 'both';
 
@@ -66,7 +67,7 @@ const BrandingPanel = ({ logoUrl, brandingStyle, onLogoChange, onStyleChange, is
               Add your event logo and a branded banner to the public map. Pro applies to this one event.
             </p>
             <Button size="sm" variant="outline" className="mt-2 h-7 text-xs gap-1" onClick={onUnlockPro}>
-              <Crown className="h-3 w-3 text-amber-500" /> Unlock Pro — $49
+              <Crown className="h-3 w-3 text-amber-500" /> Unlock Pro — {PRO_PRICE}
             </Button>
           </div>
         </div>

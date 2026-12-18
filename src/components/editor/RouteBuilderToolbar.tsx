@@ -3,7 +3,7 @@ import {
   Plus, Trash2, Eye, EyeOff, GripVertical, Crown,
   PenLine, CheckCircle2, ChevronDown, ChevronRight, Upload,
 } from 'lucide-react';
-import { PAYWALL_LIMITS } from '@/hooks/usePaywall';
+import { FREE_LIMITS } from '@/lib/plans';
 import type { EventRoute, RoutePoi, PoiType } from '@/types/mapEditor';
 import { totalDistanceMiles, BASEMAP_OPTIONS } from '@/lib/geo';
 import { poiTone, poisByCategory, POI_CATEGORIES, POI_CATEGORY_ORDER } from '@/lib/pois';
@@ -238,9 +238,9 @@ const RouteBuilderToolbar = ({
             <button
               onClick={onAddRoute}
               className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
-              title={!isPaid && routes.length >= PAYWALL_LIMITS.routes ? 'Free plan: 3 routes. Upgrade for more' : 'Add route'}
+              title={!isPaid && routes.length >= FREE_LIMITS.routes ? `Free plan: ${FREE_LIMITS.routes} routes. Upgrade for more` : 'Add route'}
             >
-              {!isPaid && routes.length >= PAYWALL_LIMITS.routes
+              {!isPaid && routes.length >= FREE_LIMITS.routes
                 ? <Crown className="h-3.5 w-3.5 text-amber-500" />
                 : <Plus className="h-3.5 w-3.5" />
               }

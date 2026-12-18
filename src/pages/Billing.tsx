@@ -20,7 +20,7 @@ import { useCheckoutReturn } from '@/hooks/useCheckoutReturn';
 import { useStaffRole } from '@/hooks/useStaffRole';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
-import { PAYWALL_LIMITS } from '@/hooks/usePaywall';
+import { FREE_LIMITS, PRO_PRICE } from '@/lib/plans';
 import UpgradeModal from '@/components/UpgradeModal';
 import StripeWordmark from '@/components/StripeWordmark';
 import { EventChip } from '@/components/ui/event-chip';
@@ -458,7 +458,7 @@ const Billing = () => {
           Billing
         </h1>
         <p className="text-[14.5px] text-muted-foreground mb-7 max-w-[62ch] leading-relaxed">
-          Hereday Pro is a one-time $49 upgrade per event —{' '}
+          Hereday Pro is a one-time {PRO_PRICE} upgrade per event —{' '}
           <b className="text-foreground font-medium">no subscription, no auto-renew</b>. Manage unlocked
           events, download receipts, and update the card on file for future unlocks.
         </p>
@@ -851,7 +851,7 @@ const EventRow = ({
       ? 'hsl(152 60% 42%)'
       : 'hsl(var(--border))';
 
-  const markersLeft = PAYWALL_LIMITS.pois - event.poi_count;
+  const markersLeft = FREE_LIMITS.markers - event.poi_count;
   const showMarkerWarning = !isPro && markersLeft > 0 && markersLeft <= 8;
 
   const receiptLabel = charge
@@ -931,7 +931,7 @@ const EventRow = ({
         ) : (
           <Button size="sm" className="h-8 gap-1.5 whitespace-nowrap" onClick={onUnlock}>
             <Crown className="h-3 w-3" />
-            Unlock Pro — $49
+            Unlock Pro — {PRO_PRICE}
           </Button>
         )}
       </div>

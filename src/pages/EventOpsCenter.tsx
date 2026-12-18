@@ -48,6 +48,7 @@ import StatusTokenDialog from '@/components/editor/StatusTokenDialog';
 import UpgradeModal, { PAYMENTS_LIVE } from '@/components/UpgradeModal';
 import ProWaitlistCapture from '@/components/ProWaitlistCapture';
 import type { ScoutedPoiRecord } from '@/components/editor/ScoutReviewPanel';
+import { PRO_PRICE } from '@/lib/plans';
 
 // ────────────────────────────────────────────────────────────────────
 // Types
@@ -399,7 +400,7 @@ const LockedPreviewState = ({
           {PAYMENTS_LIVE ? (
             <Button onClick={onUpgrade} className="gap-2 mt-2">
               <Crown className="h-4 w-4" />
-              Unlock Pro — $49
+              Unlock Pro — {PRO_PRICE}
             </Button>
           ) : (
             <div className="max-w-sm mx-auto w-full pt-1">

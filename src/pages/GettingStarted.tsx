@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useSeoMeta } from '@/hooks/useSeoMeta';
+import { FREE_LIMITS, PRO_PRICE } from '@/lib/plans';
 
 const LAST_UPDATED = 'April 17, 2026';
 
@@ -85,7 +86,7 @@ const GettingStarted = () => {
               optional description. Markers cluster when zoomed out so your map stays clean.
             </p>
             <Callout>
-              <strong>Free tier:</strong> up to 3 routes and 30 markers per event. That covers a
+              <strong>Free tier:</strong> up to {FREE_LIMITS.routes} routes and {FREE_LIMITS.markers} markers per event. That covers a
               typical small race — marathon weekends and larger events hit Pro as a genuine
               "outgrew it" moment, not a demo wall.
             </Callout>
@@ -125,7 +126,7 @@ const GettingStarted = () => {
         <div className="mt-14 pt-8 border-t border-border">
           <h2 className="text-xl font-display font-semibold text-foreground mb-4">What's next?</h2>
           <div className="space-y-4 text-foreground/90">
-            <NextItem title="Unlock Pro" tag="$49 / event">
+            <NextItem title="Unlock Pro" tag={`${PRO_PRICE} / event`}>
               Run race day from the Event Ops Center with live volunteer status, unlock unlimited
               routes and markers, remove the "Made with Hereday" footer, and add your own logo and
               sponsors.{' '}
