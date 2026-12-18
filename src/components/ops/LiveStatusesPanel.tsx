@@ -19,6 +19,7 @@ const LiveStatusesPanel = ({
   statuses,
   loadError,
   hasLoaded,
+  isLive,
   onRetry,
   onOpenStatusDialog,
 }: {
@@ -27,6 +28,8 @@ const LiveStatusesPanel = ({
   loadError: string | null;
   /** The full list has loaded before, so an error means it may be out of date. */
   hasLoaded: boolean;
+  /** False while the realtime connection is down, so changes aren't arriving. */
+  isLive: boolean;
   onRetry: () => Promise<void>;
   onOpenStatusDialog: () => void;
 }) => {
@@ -83,7 +86,10 @@ const LiveStatusesPanel = ({
           )}
         </div>
         <span className="text-[11.5px] text-muted-foreground font-display">
-          {rows.length} update{rows.length === 1 ? '' : 's'} · live
+          {rows.length} update{rows.length === 1 ? '' : 's'} ·{' '}
+          <span role="status" className={isLive ? undefined : 'font-semibold text-amber-700'}>
+            {isLive ? 'live' : 'reconnecting…'}
+          </span>
         </span>
       </header>
 

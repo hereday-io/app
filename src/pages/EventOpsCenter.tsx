@@ -215,7 +215,7 @@ const OpsCenterContent = ({
   onDownloadChecklist: () => void;
   checklistLoading: boolean;
 }) => {
-  const { statuses, loadError: statusesError, hasLoaded: statusesHaveLoaded, retry: retryStatuses } = usePoiStatuses(event.id);
+  const { statuses, loadError: statusesError, hasLoaded: statusesHaveLoaded, isLive: statusesAreLive, retry: retryStatuses } = usePoiStatuses(event.id);
   // Memoized because userFacingError logs on every call.
   const statusesErrorMessage = useMemo(
     () => (statusesError ? userFacingError(statusesError, { action: 'load live statuses', logLabel: 'OpsCenter statuses' }).description : null),
@@ -243,6 +243,7 @@ const OpsCenterContent = ({
               statuses={statuses}
               loadError={statusesErrorMessage}
               hasLoaded={statusesHaveLoaded}
+              isLive={statusesAreLive}
               onRetry={retryStatuses}
               onOpenStatusDialog={onOpenStatusDialog}
             />

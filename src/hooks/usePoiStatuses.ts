@@ -4,6 +4,12 @@ import { supabase } from '@/integrations/supabase/client';
 import type { PoiStatus } from '@/types/mapEditor';
 
 /**
+ * How long the subscription may be down before `isLive` turns false. Covers
+ * the first join and a quick reconnect, so neither flashes a warning.
+ */
+const DOWN_GRACE_MS = 5_000;
+
+/**
  * Live subscription to poi_statuses rows for a single event.
  *
  * Public-map viewers open this hook on mount; it does:
@@ -25,6 +31,10 @@ import type { PoiStatus } from '@/types/mapEditor';
  * only the rows realtime has delivered. The public map ignores both
  * (unknown = open); the Ops Center must show the error.
  *
+ * `isLive` is false once the subscription has been down for DOWN_GRACE_MS,
+ * so `statuses` may be missing changes. A connection that dies silently is
+ * only noticed by the client's heartbeat, which can take another 30 s or so.
+ *
  * Pattern mirrors useTrackingSubscription — same channel + cleanup
  * lifecycle, different subscription source (postgres_changes vs.
  * broadcast).
@@ -33,12 +43,14 @@ export function usePoiStatuses(eventId: string | null, enabled: boolean = true) 
   const [statuses, setStatuses] = useState<Map<string, PoiStatus>>(new Map());
   const [loadError, setLoadError] = useState<unknown>(null);
   const [hasLoaded, setHasLoaded] = useState(false);
+  const [isLive, setIsLive] = useState(true);
   const channelRef = useRef<RealtimeChannel | null>(null);
   const loadRef = useRef<() => Promise<void>>(() => Promise.resolve());
 
   useEffect(() => {
     setLoadError(null);
     setHasLoaded(false);
+    setIsLive(true);
     if (!eventId || !enabled) {
       setStatuses(new Map());
       return;
@@ -95,6 +107,19 @@ export function usePoiStatuses(eventId: string | null, enabled: boolean = true) 
     // Don't wait for the subscription: it can be slow, or never connect.
     void loadRef.current();
 
+    let downTimer: ReturnType<typeof setTimeout> | undefined;
+    const markDown = () => {
+      if (cancelled) return;
+      // Every failed rejoin reports again; count from the first one.
+      downTimer ??= setTimeout(() => setIsLive(false), DOWN_GRACE_MS);
+    };
+    const markLive = () => {
+      clearTimeout(downTimer);
+      downTimer = undefined;
+      setIsLive(true);
+    };
+    markDown(); // Not joined yet.
+
     // 2. Subscribe to realtime changes.
     const channel = supabase
       .channel(`poi-statuses:${eventId}`)
@@ -102,7 +127,12 @@ export function usePoiStatuses(eventId: string | null, enabled: boolean = true) 
       // after every join, and after re-subscribing on its own. subscribe()'s
       // SUBSCRIBED status is too early: it comes before changes flow.
       .on('system', {}, (message: { extension?: string; status?: string }) => {
-        if (cancelled || message.extension !== 'postgres_changes' || message.status !== 'ok') return;
+        if (cancelled || message.extension !== 'postgres_changes') return;
+        if (message.status !== 'ok') {
+          markDown();
+          return;
+        }
+        markLive();
         loadAgain = true;
         void loadRef.current();
       })
@@ -136,11 +166,15 @@ export function usePoiStatuses(eventId: string | null, enabled: boolean = true) 
         },
       );
 
-    channel.subscribe();
+    channel.subscribe((status) => {
+      // SUBSCRIBED doesn't mean live yet: see the system message above.
+      if (status !== 'SUBSCRIBED') markDown();
+    });
     channelRef.current = channel;
 
     return () => {
       cancelled = true;
+      clearTimeout(downTimer);
       loadRef.current = () => Promise.resolve();
       if (channelRef.current) {
         supabase.removeChannel(channelRef.current);
@@ -151,5 +185,5 @@ export function usePoiStatuses(eventId: string | null, enabled: boolean = true) 
 
   const retry = useCallback(() => loadRef.current(), []);
 
-  return { statuses, loadError, hasLoaded, retry };
+  return { statuses, loadError, hasLoaded, isLive, retry };
 }

@@ -21,6 +21,8 @@ type StatusChange = { eventType: 'INSERT' | 'UPDATE' | 'DELETE'; new: unknown; o
 let emitStatus: (change: StatusChange) => void = () => {};
 /** Delivers a message from the realtime server about that channel. */
 let emitSystem: (message: { extension: string; status: string }) => void = () => {};
+/** Reports the channel's own state, as passed to subscribe()'s callback. */
+let emitChannelState: (state: 'SUBSCRIBED' | 'CHANNEL_ERROR' | 'TIMED_OUT' | 'CLOSED') => void = () => {};
 
 vi.mock('@/integrations/supabase/client', () => {
   const builder = (table: string) => {
@@ -53,7 +55,10 @@ vi.mock('@/integrations/supabase/client', () => {
       if (type === 'system') emitSystem = handler;
       return channel;
     },
-    subscribe: () => channel,
+    subscribe: (callback?: typeof emitChannelState) => {
+      emitChannelState = callback ?? (() => {});
+      return channel;
+    },
     unsubscribe: () => {},
   };
   return {
@@ -210,6 +215,72 @@ describe('EventOpsCenter', () => {
         emitSystem({ extension: 'system', status: 'ok' });
       });
       expect(statusLoads()).toBe(1);
+    });
+  });
+
+  describe('the live label', () => {
+    beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }); });
+    const label = async () => (await panel('Live statuses')).getByRole('status').textContent;
+    const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+    it.each(['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'] as const)('says reconnecting after %s, until changes flow again', async (state) => {
+      renderPage();
+      expect(await screen.findByText(/Two jugs left/)).toBeTruthy();
+      act(statusesGoLive);
+      await wait(60_000);
+      expect(await label()).toBe('live');
+
+      act(() => emitChannelState(state));
+      await wait(6_000);
+      expect(await label()).toBe('reconnecting…');
+      expect(screen.getByText(/Two jugs left/)).toBeTruthy();
+
+      act(() => emitChannelState('SUBSCRIBED'));
+      expect(await label()).toBe('reconnecting…');
+      act(statusesGoLive);
+      expect(await label()).toBe('live');
+      await wait(60_000);
+      expect(await label()).toBe('live');
+    });
+
+    it('does not change for a short drop', async () => {
+      renderPage();
+      expect(await screen.findByText(/Two jugs left/)).toBeTruthy();
+      act(statusesGoLive);
+      act(() => emitChannelState('CHANNEL_ERROR'));
+      await wait(2_000);
+      expect(await label()).toBe('live');
+      act(statusesGoLive);
+      await wait(60_000);
+      expect(await label()).toBe('live');
+    });
+
+    it('counts from the first failure when rejoins keep failing', async () => {
+      renderPage();
+      expect(await screen.findByText(/Two jugs left/)).toBeTruthy();
+      act(statusesGoLive);
+      for (let i = 0; i < 3; i++) {
+        act(() => emitChannelState('CHANNEL_ERROR'));
+        await wait(2_000);
+      }
+      expect(await label()).toBe('reconnecting…');
+    });
+
+    it('says reconnecting when the server stops sending status changes', async () => {
+      renderPage();
+      expect(await screen.findByText(/Two jugs left/)).toBeTruthy();
+      act(statusesGoLive);
+      act(() => emitSystem({ extension: 'postgres_changes', status: 'error' }));
+      await wait(6_000);
+      expect(await label()).toBe('reconnecting…');
+    });
+
+    it('gives the first connection time, then says it is not live', async () => {
+      renderPage();
+      expect(await screen.findByText(/Two jugs left/)).toBeTruthy();
+      expect(await label()).toBe('live');
+      await wait(6_000);
+      expect(await label()).toBe('reconnecting…');
     });
   });
 
