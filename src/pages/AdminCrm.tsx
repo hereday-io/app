@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { AlarmClock, ChevronRight, Contact, Hand, Plus, Search, Send, Trophy, Upload } from 'lucide-react';
+import { AlarmClock, ChevronRight, Contact, Hand, PenLine, Plus, Search, Send, Trophy, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -14,6 +14,7 @@ import DealSheet from '@/components/admin/crm/DealSheet';
 import NewDealDialog from '@/components/admin/crm/NewDealDialog';
 import ImportDialog from '@/components/admin/crm/ImportDialog';
 import SignupsPanel from '@/components/admin/crm/SignupsPanel';
+import SignatureDialog from '@/components/admin/crm/SignatureDialog';
 import { useStaffRole } from '@/hooks/useStaffRole';
 import { useDeals, useSignups, useStaff } from '@/hooks/crm/useCrm';
 import type { Deal } from '@/lib/crm/types';
@@ -68,6 +69,7 @@ const AdminCrmInner = () => {
   const [tab, setTab] = useState<'pipeline' | 'signups'>('pipeline');
   const [newOpen, setNewOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [signatureOpen, setSignatureOpen] = useState(false);
 
   const { data: deals = [], isLoading, error } = useDeals(view === 'closed');
   const { data: staff = [] } = useStaff();
@@ -132,6 +134,10 @@ const AdminCrmInner = () => {
             </p>
           </div>
           <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" className="gap-1.5 h-9" onClick={() => setSignatureOpen(true)}>
+              <PenLine className="h-3.5 w-3.5" />
+              Signature
+            </Button>
             {isAdmin && (
               <Button variant="outline" size="sm" className="gap-1.5 h-9" onClick={() => setImportOpen(true)}>
                 <Upload className="h-3.5 w-3.5" />
@@ -291,6 +297,7 @@ const AdminCrmInner = () => {
       <DealSheet slug={slug ? decodeURIComponent(slug) : null} isAdmin={isAdmin} onClose={closeDeal} />
       <NewDealDialog open={newOpen} onOpenChange={setNewOpen} onCreated={openDeal} />
       {isAdmin && <ImportDialog open={importOpen} onOpenChange={setImportOpen} />}
+      <SignatureDialog open={signatureOpen} onOpenChange={setSignatureOpen} />
     </div>
   );
 };

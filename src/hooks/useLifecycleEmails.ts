@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import type { TemplateFields, VariantId } from '@/lib/lifecycleTemplates';
 
 /**
  * Admin client for the lifecycle-emails edge function
@@ -29,6 +30,7 @@ export interface RenderedLifecycleEmail {
 }
 
 export interface UpcomingLifecycleEmail extends RenderedLifecycleEmail {
+  variant: VariantId;
   to: string;
   event_id: string;
   event_name: string;
@@ -52,9 +54,22 @@ export interface LifecycleOverview {
   settings: LifecycleSettings;
   resend_configured: boolean;
   labels: Record<string, string>;
-  samples: RenderedLifecycleEmail[];
+  /** Saved edits, by variant. Variants not here use the built-in words. */
+  templates: Partial<Record<VariantId, SavedTemplate>>;
   upcoming: UpcomingLifecycleEmail[];
   recent: LifecycleLogRow[];
+}
+
+export interface SavedTemplate {
+  fields: Partial<TemplateFields>;
+  saved_at: string;
+}
+
+export interface TemplateVersion {
+  id: number;
+  /** null: that save went back to the built-in words. */
+  fields: Partial<TemplateFields> | null;
+  created_at: string;
 }
 
 export interface RunResult {
@@ -67,7 +82,7 @@ export interface RunResult {
 
 export interface TestResult {
   to: string;
-  results: Array<{ key: string; ok: boolean; detail?: string }>;
+  results: Array<{ variant: VariantId; ok: boolean; detail?: string }>;
 }
 
 async function call<T>(body: Record<string, unknown>): Promise<T> {
@@ -88,7 +103,17 @@ export const lifecycleEmails = {
   saveSettings: (patch: Partial<Pick<LifecycleSettings, 'mode' | 'postal_address' | 'feedback_url'>>) =>
     call<{ settings: LifecycleSettings }>({ action: 'settings', ...patch }),
   runNow: () => call<RunResult>({ action: 'run' }),
-  sendTests: (keys?: string[]) => call<TestResult>({ action: 'test', keys }),
+  /** Every version, or just the ones listed. */
+  sendTests: (variants?: VariantId[]) => call<TestResult>({ action: 'test', variants }),
+  /** One version with edits that aren't saved yet. */
+  sendDraftTest: (variant: VariantId, fields: TemplateFields) =>
+    call<TestResult>({ action: 'test', draft: { variant, fields } }),
+  /** fields null goes back to the built-in words. */
+  saveTemplate: (variant: VariantId, fields: TemplateFields | null) =>
+    call<{ variant: VariantId; fields: Partial<TemplateFields> | null; saved_at: string }>(
+      { action: 'template_save', variant, fields }),
+  templateHistory: (variant: VariantId) =>
+    call<{ variant: VariantId; versions: TemplateVersion[] }>({ action: 'template_history', variant }),
 };
 
 export function useLifecycleEmails() {
