@@ -28,4 +28,7 @@ ALTER TABLE public.lifecycle_email_templates ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.lifecycle_email_templates FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON SEQUENCE public.lifecycle_email_templates_id_seq FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT ON public.lifecycle_email_templates TO service_role;
+-- Prod still applies legacy default grants to new tables, so take the
+-- rest back explicitly.
+REVOKE UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON public.lifecycle_email_templates FROM service_role;
 GRANT USAGE, SELECT ON SEQUENCE public.lifecycle_email_templates_id_seq TO service_role;
