@@ -1,12 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent } from '@testing-library/react';
 import EventLiveModal from './EventLiveModal';
 
 // The QR block draws to a canvas via the qrcode package; nothing here is
 // about the QR itself.
 vi.mock('@/components/editor/ShareQrCode', () => ({ default: () => null }));
+vi.mock('@/lib/analytics', () => ({ logEvent: vi.fn() }));
 
-const renderModal = (isPro: boolean) => {
+const renderModal = (isPro: boolean, touch = false) => {
   const onOpenOpsCenter = vi.fn();
   const onUnlockPro = vi.fn();
   render(
@@ -19,6 +20,7 @@ const renderModal = (isPro: boolean) => {
       isPro={isPro}
       onOpenOpsCenter={onOpenOpsCenter}
       onUnlockPro={onUnlockPro}
+      touch={touch}
     />,
   );
   return { onOpenOpsCenter, onUnlockPro };
@@ -44,5 +46,20 @@ describe('EventLiveModal', () => {
     expect(screen.queryByRole('button', { name: /unlock pro/i })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /open ops center/i }));
     expect(onOpenOpsCenter).toHaveBeenCalledOnce();
+  });
+
+  it("opens the phone's own share sheet, and only on a phone", () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'share', { value: share, configurable: true });
+    try {
+      renderModal(false, true);
+      fireEvent.click(screen.getByRole('button', { name: /share the map/i }));
+      expect(share).toHaveBeenCalledWith({ title: 'Test 5K', url: 'https://hereday.io/event/test-5k' });
+      cleanup();
+      renderModal(false);
+      expect(screen.queryByRole('button', { name: /share the map/i })).toBeNull();
+    } finally {
+      Reflect.deleteProperty(navigator, 'share');
+    }
   });
 });

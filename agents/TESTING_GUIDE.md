@@ -132,11 +132,39 @@ event without publishing it, generate a scout link, open on the
 phone. The map should still load (uses a service-role read bypassing
 the `public_events` view on purpose).
 
-### Mobile gate untouched
+---
 
-Open `/editor?id=X` directly on a phone. Still gated by
-[MobileEditorGate](src/components/editor/MobileEditorGate.tsx) — the
-scout link is the only mobile entry point.
+## Phone editor
+
+`/editor?id=X` on a phone or tablet opens the touch editor
+([TouchEditor](src/components/editor/touch/TouchEditor.tsx)): the same
+event and autosave as on a computer, with a crosshair fixed in the middle
+of the map. Nothing on the map drags. You move the map, and the button at
+the bottom acts on the spot under the crosshair.
+
+Browser emulation covers the logic but not a thumb, the keyboard or the
+phone's own map drawing, so run this on a real phone before shipping
+changes to it. Use a draft event.
+
+1. **Start:** tap Find it, search for a park, tap Start here.
+2. **Draw:** move the map to each turn and tap Add point. The line follows
+   the roads. Undo takes the last point off. Near the start the button
+   reads Close the loop. Tap Finish.
+3. **Edit course:** tap a point, move the map, tap Put it here. Then put
+   the + on the line and tap Add a point.
+4. **Markers:** place two water stops in a row, then tap one on the map.
+   Rename it, attach a photo from the camera, and use Move on the map.
+5. **Switch apps:** add a marker and switch to another app straight away.
+   Come back: the marker is there, the drawing is where you left it, and
+   a computer shows the marker after a refresh.
+6. **Publish:** check the link, publish, and tap Share the map.
+7. **Ask us:** send a question. It is in `/admin/crm` under Follow-ups
+   due, on the event's deal, with the next step "Answer their question".
+   In airplane mode the sheet keeps the words and offers email.
+
+Ask us needs `ask_editor_question`
+(`20261226170000_editor_questions.sql`) in the database. Without it,
+every question falls back to email.
 
 ---
 

@@ -17,9 +17,11 @@ import type { Coord, EventRoute, PoiType } from '@/types/mapEditor';
  * belongs to the POI.
  */
 export function useVertexGestures({
-  mapRef, routesRef, suppressClickRef, activeRouteId, finishedRouteIds, pendingPoiType,
+  enabled, mapRef, routesRef, suppressClickRef, activeRouteId, finishedRouteIds, pendingPoiType,
   commitVertexMove, commitVertexDelete, setRoutes, setStatusText,
 }: {
+  /** False in the phone editor, which moves points under a fixed crosshair. */
+  enabled: boolean;
   mapRef: MutableRefObject<mapboxgl.Map | null>;
   routesRef: MutableRefObject<EventRoute[]>;
   suppressClickRef: MutableRefObject<boolean>;
@@ -37,7 +39,7 @@ export function useVertexGestures({
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map) return;
+    if (!map || !enabled) return;
     if (!activeRouteId || !finishedRouteIds.has(activeRouteId) || pendingPoiType) return;
 
     const canvas = map.getCanvas();
@@ -171,7 +173,7 @@ export function useVertexGestures({
       dragIdx = null;
     };
   }, [
-    mapRef, routesRef, suppressClickRef, activeRouteId, finishedRouteIds, pendingPoiType,
+    enabled, mapRef, routesRef, suppressClickRef, activeRouteId, finishedRouteIds, pendingPoiType,
     commitVertexMove, commitVertexDelete, setRoutes, setStatusText,
   ]);
 }

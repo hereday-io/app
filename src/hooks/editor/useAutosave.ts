@@ -43,6 +43,8 @@ export function useAutosave({
   const countdownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
   const isDirtyRef = useRef(false);
+  /** Counts edits, so a save can tell whether one landed while it ran. */
+  const editCountRef = useRef(0);
 
   // Clear any pending retry timers. Called on successful save, on
   // fresh user edits (so a dirty state restarts the clock), and on
@@ -59,8 +61,9 @@ export function useAutosave({
     setRetryCountdown(null);
   }, []);
 
-  const handleSave = useCallback(async (opts: { silent?: boolean } = {}) => {
-    if (!eventId) return;
+  /** Resolves true once everything edited before the call is stored. */
+  const handleSave = useCallback(async (opts: { silent?: boolean } = {}): Promise<boolean> => {
+    if (!eventId) return false;
     // A manual click (non-silent) should cancel any pending auto-retry
     // — the user has decided to try now, not in 6s. Silent autosaves
     // triggered by the retry logic itself obviously must not wipe
@@ -70,6 +73,7 @@ export function useAutosave({
     setIsSaving(true);
     setSaveState('saving');
     if (!opts.silent) setStatusText('Saving...');
+    const editsAtStart = editCountRef.current;
 
     const cleanPois = await materializePoiImages(pois);
 
@@ -107,7 +111,7 @@ export function useAutosave({
         variant: 'destructive',
       });
       setIsSaving(false);
-      return;
+      return false;
     }
 
     if (error) {
@@ -149,10 +153,14 @@ export function useAutosave({
         setRetryCountdown(null);
       }
     } else {
-      isDirtyRef.current = false;
+      // An edit made while this save was on its way isn't in it. Stay dirty
+      // so the debounce below saves again; calling it saved would drop that
+      // edit for good if it was the last one.
+      const editedMeanwhile = editCountRef.current !== editsAtStart;
+      isDirtyRef.current = editedMeanwhile;
       retryAttemptRef.current = 0;
       clearRetryTimers();
-      setSaveState('saved');
+      setSaveState(editedMeanwhile ? 'dirty' : 'saved');
       setLastSavedAt(Date.now());
       if (!opts.silent) {
         toast({ title: 'Event saved' });
@@ -160,6 +168,7 @@ export function useAutosave({
       }
     }
     setIsSaving(false);
+    return !error;
   }, [eventId, eventName, city, eventDate, routes, pois, scoutedPois, logoUrl, brandingStyle, trackingStart, trackingEnd, toast, materializePoiImages, clearRetryTimers, setStatusText]);
 
   // ── Autosave ───────────────────────────────────────────────────────────
@@ -168,6 +177,7 @@ export function useAutosave({
   useEffect(() => {
     if (!initialLoadCompleteRef.current) return;
     isDirtyRef.current = true;
+    editCountRef.current += 1;
     setSaveState('dirty');
     // A fresh edit means whatever retry was queued is stale — the
     // retry would have sent old state. Reset the attempt counter so
@@ -189,6 +199,22 @@ export function useAutosave({
     }, 2000);
     return () => clearTimeout(timer);
   }, [saveState, eventId, handleSave]);
+
+  // Phones freeze a page the moment you switch apps or lock the screen, so
+  // the 2s debounce may never fire. Save on the way out, and again when a
+  // lost connection comes back.
+  const handleSaveRef = useRef(handleSave);
+  handleSaveRef.current = handleSave;
+  useEffect(() => {
+    const saveNow = () => { if (isDirtyRef.current) void handleSaveRef.current({ silent: true }); };
+    const onVisibility = () => { if (document.visibilityState === 'hidden') saveNow(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('online', saveNow);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('online', saveNow);
+    };
+  }, []);
 
   // beforeunload guard: only if there are truly-pending changes.
   useEffect(() => {

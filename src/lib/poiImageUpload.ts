@@ -63,9 +63,10 @@ export async function uploadPendingImages(
   input: RoutePoi[],
   userId: string,
   eventId: string,
-): Promise<{ pois: RoutePoi[]; changed: boolean }> {
+): Promise<{ pois: RoutePoi[]; changed: boolean; failed: number }> {
   const out: RoutePoi[] = [];
   let mutated = false;
+  let failed = 0;
   for (const poi of input) {
     let next = poi;
     if (isDataUrl(next.imageDataUrl)) {
@@ -77,6 +78,7 @@ export async function uploadPendingImages(
         // If upload fails, drop the base64 rather than persist it. The
         // user keeps the in-memory preview until the next edit.
         console.error('POI image upload failed', err);
+        failed++;
         next = { ...next, imageDataUrl: undefined };
         mutated = true;
       }
@@ -93,11 +95,33 @@ export async function uploadPendingImages(
         mutated = true;
       } catch (err) {
         console.error('Sponsor logo upload failed', err);
+        failed++;
         next = { ...next, sponsor: { ...next.sponsor!, logoDataUrl: undefined } };
         mutated = true;
       }
     }
     out.push(next);
   }
-  return { pois: out, changed: mutated };
+  return { pois: out, changed: mutated, failed };
+}
+
+/**
+ * Puts uploaded images on the marker as it is now, given what was sent
+ * (`before`) and what came back (`after`). Other edits made during the
+ * upload stay, and so does an image picked after it started.
+ */
+export function withUploadedImages(now: RoutePoi, before?: RoutePoi, after?: RoutePoi): RoutePoi {
+  if (!before || !after) return now;
+  let next = now;
+  if (isDataUrl(now.imageDataUrl) && now.imageDataUrl === before.imageDataUrl) {
+    next = { ...next, imageUrl: after.imageUrl, imageDataUrl: after.imageDataUrl };
+  }
+  const logo = now.sponsor?.logoDataUrl;
+  if (isDataUrl(logo) && logo === before.sponsor?.logoDataUrl) {
+    next = {
+      ...next,
+      sponsor: { ...next.sponsor!, logoUrl: after.sponsor?.logoUrl, logoDataUrl: after.sponsor?.logoDataUrl },
+    };
+  }
+  return next;
 }

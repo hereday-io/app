@@ -93,7 +93,8 @@ const BrandingPanel = ({ logoUrl, brandingStyle, onLogoChange, onStyleChange, is
             />
             <button
               onClick={handleRemove}
-              className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-destructive text-destructive-foreground flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+              className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-destructive text-destructive-foreground flex items-center justify-center opacity-0 group-hover:opacity-100 [@media(pointer:coarse)]:opacity-100 transition-opacity"
+              aria-label="Remove logo"
             >
               <X className="h-3 w-3" />
             </button>
