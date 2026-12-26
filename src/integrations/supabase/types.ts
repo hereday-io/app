@@ -1274,6 +1274,10 @@ export type Database = {
       get_event_analytics: { Args: { p_event_id: string }; Returns: Json }
       is_admin: { Args: never; Returns: boolean }
       is_staff: { Args: never; Returns: boolean }
+      request_course_build: {
+        Args: { p_event_id: string; p_link?: string; p_notes?: string }
+        Returns: Json
+      }
       staff_role: { Args: never; Returns: string }
     }
     Enums: {

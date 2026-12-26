@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Monitor, ArrowLeft, Mail, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import CourseRequestForm from './CourseRequestForm';
 
 interface MobileEditorGateProps {
   onBack: () => void;
@@ -8,15 +9,20 @@ interface MobileEditorGateProps {
   editorUrl?: string;
   /** Authenticated user's email — used to pre-fill the mailto recipient */
   userEmail?: string;
+  /**
+   * The event being edited, when it has no course yet. We then offer to
+   * build the map instead of only sending them to a computer.
+   */
+  needsCourse?: { eventId: string; eventName: string };
 }
 
 /**
  * Shown when the editor is opened on a small touch device. The editor's
- * dense sidebar and precision map interactions aren't usable on phones yet,
- * so we gracefully tell the user to open a laptop rather than silently
- * serving a broken experience.
+ * dense sidebar and precision map interactions aren't usable on phones yet.
+ * An organizer with no course yet can send it to us to build; one who has
+ * already drawn a course is told to edit it on a computer.
  */
-const MobileEditorGate = ({ onBack, editorUrl, userEmail }: MobileEditorGateProps) => {
+const MobileEditorGate = ({ onBack, editorUrl, userEmail, needsCourse }: MobileEditorGateProps) => {
   const [emailSent, setEmailSent] = useState(false);
 
   const handleEmailLink = () => {
@@ -26,6 +32,46 @@ const MobileEditorGate = ({ onBack, editorUrl, userEmail }: MobileEditorGateProp
     window.location.href = mailto;
     setEmailSent(true);
   };
+
+  const emailLinkButton = editorUrl && (
+    <Button
+      variant={needsCourse ? 'outline' : 'default'}
+      onClick={handleEmailLink}
+      disabled={emailSent}
+      className="h-11 gap-2"
+    >
+      {emailSent ? <Check className="h-4 w-4" /> : <Mail className="h-4 w-4" />}
+      {/* mailto only opens a draft — the user still has to hit Send */}
+      {emailSent ? 'Draft opened — tap Send' : 'Email me this link'}
+    </Button>
+  );
+
+  if (needsCourse) {
+    return (
+      <div className="fixed inset-0 z-50 overflow-y-auto bg-background">
+        <div
+          className="mx-auto max-w-md px-5 pb-10"
+          style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}
+        >
+          <Button variant="ghost" onClick={onBack} className="-ml-3 mb-4 h-11 text-muted-foreground">
+            <ArrowLeft className="h-4 w-4 mr-2" />
+            Back to dashboard
+          </Button>
+          <CourseRequestForm
+            eventId={needsCourse.eventId}
+            eventName={needsCourse.eventName}
+            userEmail={userEmail}
+          />
+          <div className="mt-8 space-y-3 border-t border-border pt-6">
+            <p className="text-sm text-muted-foreground">
+              Rather draw it yourself? The map editor needs a laptop or desktop.
+            </p>
+            {emailLinkButton}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-background px-6 text-center">
@@ -39,18 +85,7 @@ const MobileEditorGate = ({ onBack, editorUrl, userEmail }: MobileEditorGateProp
           or desktop and pick up right where you left off.
         </p>
       </div>
-      {editorUrl && (
-        <Button
-          variant="default"
-          onClick={handleEmailLink}
-          disabled={emailSent}
-          className="gap-2"
-        >
-          {emailSent ? <Check className="h-4 w-4" /> : <Mail className="h-4 w-4" />}
-          {/* mailto only opens a draft — the user still has to hit Send */}
-          {emailSent ? 'Draft opened — tap Send' : 'Email me this link'}
-        </Button>
-      )}
+      {emailLinkButton}
       <p className="text-xs text-muted-foreground">
         Your published event works great on phones — editing is the only part that needs a bigger screen.
       </p>
