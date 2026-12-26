@@ -153,7 +153,8 @@ changes to it. Use a draft event.
 1. **Start:** tap Find it, search for a park, tap Start here.
 2. **Draw:** move the map to each turn and tap Add point. The line follows
    the roads. Undo takes the last point off. Near the start the button
-   reads Close the loop. Tap Finish.
+   reads Close the loop. Tap Finish. It asks for a name: tap 5K, type
+   one, or skip.
 3. **Edit course:** tap a point, move the map, tap Put it here. Then put
    the + on the line and tap Add a point.
 4. **Markers:** place two water stops in a row, then tap one on the map.
@@ -161,11 +162,22 @@ changes to it. Use a draft event.
 5. **Switch apps:** add a marker and switch to another app straight away.
    Come back: the marker is there, the drawing is where you left it, and
    a computer shows the marker after a refresh.
-6. **Publish:** check the link, publish, and tap Share the map.
-7. **Ask us:** send a question. It arrives at hello@hereday.io with the
+6. **Go back:** open a marker, change its name and swipe from the left
+   edge: the marker closes and the name is kept. Swipe again: it saves,
+   then the dashboard opens. In airplane mode it says the last changes
+   aren't saved and lets you stay.
+7. **Publish:** from the dashboard, tap Publish on the draft. The editor
+   opens on the publish step. Check the link, publish, and tap Share the
+   map.
+8. **Import:** in a new event, import a GPX file. There is one route, the
+   one from the file, with no empty Route 1 beside it.
+9. **Ask us:** send a question. It arrives at hello@hereday.io with the
    event and where you were, and Reply goes to the address you signed in
    with.
    In airplane mode the sheet keeps the words and offers email.
+10. **Sign up:** a new account with email opens the New event window. No
+    email is sent while "Confirm email" is off in Supabase, so nothing
+    may promise one.
 
 Ask us needs the `editor-question` edge function deployed. Without it,
 every question falls back to a ready-written email in the organizer's own

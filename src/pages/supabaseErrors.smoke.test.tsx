@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 // Imported here, not inside a test: loading the page can take several
 // seconds on a busy machine, and that would count against the test's timeout.
@@ -119,21 +119,31 @@ describe('Dashboard', () => {
     expect(screen.queryByText('No events yet')).toBeNull();
   });
 
-  it('toasts and keeps the event a draft when publishing fails', async () => {
-    respond = ({ table, action }) => {
-      if (table === 'events' && action === 'update') return { data: null, error: { message: 'permission denied' } };
-      if (table === 'events') return { data: [draftEvent], error: null };
-      return { data: null, error: null };
-    };
-    renderDashboard();
+  const Where = () => { const { pathname, search } = useLocation(); return <p data-testid="where">{pathname + search}</p>; };
+  const renderAt = (path: string) => render(<MemoryRouter initialEntries={[path]}><Dashboard /><Where /></MemoryRouter>);
+
+  it("opens the editor's publish step instead of going live from here", async () => {
+    respond = ({ table }) => (table === 'events' ? { data: [draftEvent], error: null } : { data: null, error: null });
+    renderAt('/dashboard');
     const [publish] = await screen.findAllByRole('button', { name: /^Publish$/ });
     fireEvent.click(publish);
-    await waitFor(() => expect(toast).toHaveBeenCalled());
-    expect(toast.mock.calls[0][0]).toMatchObject({ title: "Couldn't publish", variant: 'destructive' });
-    expect(JSON.stringify(toast.mock.calls[0][0])).not.toMatch(/permission denied/);
-    // No refetch, so nothing on screen claims the event went live.
-    expect(eventSelects()).toBe(1);
-    expect(screen.getAllByRole('button', { name: /^Publish$/ }).length).toBeGreaterThan(0);
+    expect(screen.getByTestId('where')).toHaveTextContent('/editor?id=evt-1&publish=1');
+    expect(eventUpdates()).toBe(0);
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('starts the first event for someone who just signed up', async () => {
+    respond = ({ table }) => (table === 'events' ? { data: [], error: null } : { data: null, error: null });
+    renderAt('/dashboard?new=1');
+    expect(await screen.findByRole('dialog', { name: /new event|create/i })).toBeTruthy();
+    expect(screen.getByTestId('where').textContent).toBe('/dashboard');
+  });
+
+  it("doesn't when they already have one", async () => {
+    respond = ({ table }) => (table === 'events' ? { data: [draftEvent], error: null } : { data: null, error: null });
+    renderAt('/dashboard?new=1');
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/dashboard'));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('blocks publishing until the email is confirmed, like the editor', async () => {
@@ -158,36 +168,6 @@ describe('Dashboard', () => {
     expect(eventUpdates()).toBe(0);
   });
 
-  it('treats an update that matched no row as a failure', async () => {
-    respond = ({ table, action }) => {
-      if (table === 'events' && action === 'update') return { data: [], error: null };
-      if (table === 'events') return { data: [draftEvent], error: null };
-      return { data: null, error: null };
-    };
-    renderDashboard();
-    const [publish] = await screen.findAllByRole('button', { name: /^Publish$/ });
-    fireEvent.click(publish);
-    await waitFor(() => expect(toast).toHaveBeenCalled());
-    expect(toast.mock.calls[0][0]).toMatchObject({
-      title: "Can't publish: you no longer have access to this event",
-      variant: 'destructive',
-    });
-    expect(eventSelects()).toBe(1);
-  });
-
-  it('confirms and refetches after a successful publish', async () => {
-    respond = ({ table, action }) => {
-      if (table === 'events' && action === 'update') return { data: [{ id: 'evt-1' }], error: null };
-      if (table === 'events') return { data: [draftEvent], error: null };
-      return { data: null, error: null };
-    };
-    renderDashboard();
-    const [publish] = await screen.findAllByRole('button', { name: /^Publish$/ });
-    fireEvent.click(publish);
-    await waitFor(() => expect(eventSelects()).toBe(2));
-    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Test 5K is published' }));
-  });
-
   it('labels a past published event "Unpublish" and asks before unpublishing', async () => {
     // Past + published: not "live", but still published — the menu used to
     // say "Publish" here and then unpublish it.
@@ -208,6 +188,27 @@ describe('Dashboard', () => {
     await waitFor(() =>
       expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Test 5K is unpublished' })),
     );
+  });
+
+  it.each([
+    ['an error', { data: null, error: { message: 'permission denied' } }, "Couldn't unpublish"],
+    ['no row', { data: [], error: null }, "Can't unpublish: you no longer have access to this event"],
+  ])('keeps the event live when unpublishing meets %s', async (_what, result, title) => {
+    respond = ({ table, action }) => {
+      if (table === 'events' && action === 'update') return result;
+      if (table === 'events') return { data: [{ ...draftEvent, status: 'published' }], error: null };
+      return { data: null, error: null };
+    };
+    renderDashboard();
+    const [more] = await screen.findAllByRole('button', { name: 'More actions' });
+    fireEvent.keyDown(more, { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Unpublish/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Unpublish' }));
+    await waitFor(() => expect(toast).toHaveBeenCalled());
+    expect(toast.mock.calls[0][0]).toMatchObject({ title, variant: 'destructive' });
+    expect(JSON.stringify(toast.mock.calls[0][0])).not.toMatch(/permission denied/);
+    // No refetch, so nothing on screen claims it came down.
+    expect(eventSelects()).toBe(1);
   });
 });
 

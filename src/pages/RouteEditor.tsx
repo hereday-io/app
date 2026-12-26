@@ -300,6 +300,8 @@ const RouteEditor = () => {
       const filtered = prev.filter(
         (p) => !(p.id.startsWith(`auto-start-${routeId}`) || p.id.startsWith(`auto-finish-${routeId}`))
       );
+      // Finishing again only moves them: keep what's been written on them.
+      const written = (end: 'start' | 'finish') => prev.find((p) => p.id === `auto-${end}-${routeId}`);
       return [
         ...filtered,
         {
@@ -307,6 +309,7 @@ const RouteEditor = () => {
           type: 'start' as PoiType,
           title: 'Start',
           description: '',
+          ...written('start'),
           coordinates: startCoord,
         },
         {
@@ -314,6 +317,7 @@ const RouteEditor = () => {
           type: 'finish' as PoiType,
           title: 'Finish',
           description: '',
+          ...written('finish'),
           coordinates: finishCoord,
         },
       ];
@@ -560,7 +564,7 @@ const RouteEditor = () => {
   const { addRoute, importRoutes, deleteRoute, undoLastWaypoint, clearActiveRoute } = useRouteActions({
     mapRef, routesRef, vertexUndoRef, isSnappingRef,
     eventId, routes, pois, activeRoute, activeRouteId, finishedRouteIds,
-    snapToRoads, mapboxToken, canAddRoute, autoPlaceStartFinish,
+    snapToRoads, mapboxToken, canAddRoute, autoPlaceStartFinish, isTouch,
     onPaywall: () => setUpgradeModalTrigger('routes'),
     setRoutes, setPois, setActiveRouteId, setFinishedRouteIds, setIsSnapping, setStatusText,
   });
@@ -600,6 +604,29 @@ const RouteEditor = () => {
   useEffect(() => {
     if (shareOnLoad) setLiveModalOpen(true);
   }, [shareOnLoad]);
+
+  // The dashboard's Publish button links here with ?publish=1, so an event
+  // goes live from one place: with Start and Finish on the map, a look at
+  // the link first, and the share screen after.
+  const wantsPublish = useRef(searchParams.get('publish') === '1');
+  const [publishOnLoad, setPublishOnLoad] = useState(false);
+  useEffect(() => {
+    if (!wantsPublish.current || isLoading || !eventSlug) return;
+    wantsPublish.current = false;
+    // Drop the param so a refresh doesn't repeat it. Not navigate(), and
+    // keeping history.state: see useCheckoutReturn.
+    const url = new URL(window.location.href);
+    url.searchParams.delete('publish');
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`);
+    // After the load has settled, so the markers added here count as edits.
+    setTimeout(() => {
+      const ownFinish = pois.some((p) => p.type === 'finish' && !autoMarker(p.id));
+      if (!isTouch && eventStatus !== 'published' && !ownFinish) {
+        routes.filter((r) => !pois.some((p) => p.id === `auto-finish-${r.id}`)).forEach(finishRoute);
+      }
+      setPublishOnLoad(true);
+    }, 0);
+  }, [isLoading, eventSlug, eventStatus, isTouch, routes, pois, finishRoute]);
 
   useEffect(() => {
     if (isTouch && userId && eventId) logEvent('editor_opened', eventId, { surface: 'touch' });
@@ -774,6 +801,14 @@ const RouteEditor = () => {
           saveState={saveState}
           onSave={handleSave}
           onLeave={navigate}
+          onCloseWindow={() => {
+            if (upgradeModalTrigger !== null) setUpgradeModalTrigger(null);
+            else if (scoutLinkDialogOpen) setScoutLinkDialogOpen(false);
+            else if (statusTokenDialogOpen) setStatusTokenDialogOpen(false);
+            else if (liveModalOpen) setLiveModalOpen(false);
+            else return false;
+            return true;
+          }}
           slug={eventSlug}
           isPublished={eventStatus === 'published'}
           isPublishing={isPublishing}
@@ -781,6 +816,7 @@ const RouteEditor = () => {
           // Drafts often stop here: drawn, never finished, never live. So
           // publishing finishes the course instead of asking for it.
           onBeforePublish={() => routes.filter((r) => !finishedRouteIds.has(r.id)).forEach(finishRoute)}
+          publishOnLoad={publishOnLoad}
           onPublish={handlePublish}
           onShare={() => setLiveModalOpen(true)}
           scoutedCount={scoutedPois.length}
@@ -828,6 +864,7 @@ const RouteEditor = () => {
         isPublishing={isPublishing}
         isPublished={eventStatus === 'published'}
         openShareOnLoad={searchParams.get('share') === '1'}
+        openPublishOnLoad={publishOnLoad}
         canPublish={canPublish}
         pendingScoutedCount={scoutedPois.length}
         onReviewScouts={() => navigate(`/dashboard/events/${eventId}`)}

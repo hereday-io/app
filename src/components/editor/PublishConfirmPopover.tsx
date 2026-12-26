@@ -12,6 +12,8 @@ interface PublishConfirmPopoverProps {
   isPublishing: boolean;
   /** Publishes, saving `slug` first when it changed. */
   onConfirm: (slug: string) => Promise<PublishResult>;
+  /** Open it without a click, for someone who came here to publish. */
+  openOnLoad?: boolean;
 }
 
 /**
@@ -20,9 +22,11 @@ interface PublishConfirmPopoverProps {
  * change safely; once it's live it ends up on QR codes and in group chats,
  * so Edit details locks it.
  */
-const PublishConfirmPopover = ({ slug, canPublish, isPublishing, onConfirm }: PublishConfirmPopoverProps) => {
+const PublishConfirmPopover = ({ slug, canPublish, isPublishing, onConfirm, openOnLoad = false }: PublishConfirmPopoverProps) => {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => { if (openOnLoad) setOpen(true); }, [openOnLoad]);
 
   useEffect(() => {
     if (!open) return;

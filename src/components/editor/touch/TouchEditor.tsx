@@ -12,17 +12,19 @@ import EditorCrosshair from '@/components/editor/touch/EditorCrosshair';
 import PoiEditPopover from '@/components/editor/PoiEditPopover';
 import PublishForm, { type PublishResult } from '@/components/editor/PublishForm';
 import { useToast } from '@/hooks/use-toast';
+import { useBackButton } from '@/hooks/editor/useBackButton';
 import type { TouchEditing } from '@/hooks/editor/useTouchEditing';
 import { questionContext } from '@/lib/editorQuestion';
 import { totalDistanceMiles } from '@/lib/geo';
 import { FREE_LIMITS } from '@/lib/plans';
 import { poiTone } from '@/lib/pois';
 import { hasSponsorContent } from '@/lib/sponsors';
-import { autoMarker } from '@/lib/touchEditor';
+import { autoMarker, hasPlaceholderName } from '@/lib/touchEditor';
 import type { EventRoute, RoutePoi } from '@/types/mapEditor';
 import AskUsSheet from './AskUsSheet';
 import FindPlaceSheet from './FindPlaceSheet';
 import MoreSheet from './MoreSheet';
+import NameCourseSheet from './NameCourseSheet';
 import RoutesSheet from './RoutesSheet';
 import TouchPanel from './TouchPanel';
 import TouchButton from './TouchButton';
@@ -81,6 +83,9 @@ interface TouchEditorProps {
   /** Resolves false when the save didn't go through. */
   onSave: (opts?: { silent?: boolean }) => Promise<boolean>;
   onLeave: (to: string) => void;
+  /** Closes a window the editor doesn't own (upgrade, share, scout and
+   *  volunteer links). False when none was open. */
+  onCloseWindow: () => boolean;
 
   slug: string | null;
   isPublished: boolean;
@@ -88,6 +93,8 @@ interface TouchEditorProps {
   canPublish: boolean;
   /** Finishes any course that's drawn but not finished, before publishing. */
   onBeforePublish: () => void;
+  /** Came from the dashboard's Publish button: go straight to that step. */
+  publishOnLoad: boolean;
   onPublish: (slug?: string) => Promise<PublishResult>;
   onShare: () => void;
 
@@ -107,8 +114,12 @@ const TouchEditor = (p: TouchEditorProps) => {
   const { toast } = useToast();
   const [sheet, setSheet] = useState<'find' | 'routes' | 'more' | 'publish' | 'ask' | null>(null);
   const [locating, setLocating] = useState(false);
-  const [leavingTo, setLeavingTo] = useState<string | null>(null);
+  /** Where they're going, while the last edits are being saved. */
+  const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
   const [unsavedLeave, setUnsavedLeave] = useState(false);
+  /** Finished courses that still need a name runners will understand. */
+  const [naming, setNaming] = useState<{ routeIds: string[]; thenPublish: boolean } | null>(null);
+  const keptNameRef = useRef(new Set<string>());
   const meRef = useRef<mapboxgl.Marker | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
   const dismissMarkerRef = useRef<(() => void) | null>(null);
@@ -158,20 +169,76 @@ const TouchEditor = (p: TouchEditorProps) => {
     );
   };
 
-  /** Save first: leaving inside the 2s autosave delay would drop the edit. */
-  const leave = async (to: string) => {
-    if (leavingTo) return;
-    if (p.saveState === 'idle' || p.saveState === 'saved' || p.loadFailed) { p.onLeave(to); return; }
-    setLeavingTo(to);
-    if (await p.onSave({ silent: true })) p.onLeave(to);
-    else setUnsavedLeave(true);
+  // Leave only once everything is stored. That includes the line still being
+  // fetched for the last point, which on a slow connection can take seconds.
+  const latest = useRef(p);
+  latest.current = p;
+  useEffect(() => {
+    if (!leaving || unsavedLeave || p.isSnapping) return;
+    let stayed = false;
+    void (async () => {
+      // An edit made by the same tap (a marker closing, a point landing)
+      // needs a moment to be counted as unsaved.
+      await new Promise((r) => { setTimeout(r, 50); });
+      if (stayed) return;
+      const { saveState, loadFailed, onSave } = latest.current;
+      const nothingToSave = saveState === 'idle' || saveState === 'saved' || loadFailed;
+      const saved = nothingToSave || await onSave({ silent: true });
+      if (stayed) return;
+      if (!saved) { setUnsavedLeave(true); return; }
+      setLeaving(null);
+      leaving.go();
+    })();
+    return () => { stayed = true; };
+  }, [leaving, unsavedLeave, p.isSnapping]);
+  const leave = (go: () => void) => { if (!leaving) setLeaving({ go }); };
+
+  // Back closes what's open first, then puts down what's in hand, then leaves.
+  const goBack = useBackButton({
+    enabled: true,
+    onNowhereToGo: () => p.onLeave('/dashboard'),
+    onBack: () => {
+      if (unsavedLeave) { setUnsavedLeave(false); setLeaving(null); return; }
+      if (leaving) return;
+      if (p.onCloseWindow()) return;
+      if (editingPoi) { closeMarker(); return; }
+      if (naming) { setNaming(null); return; }
+      if (sheet) { closeSheet(); return; }
+      if (touch.tool.kind !== 'aim') { touch.cancel(); return; }
+      leave(goBack);
+    },
+  });
+
+  const closeMarker = () => (dismissMarkerRef.current ?? (() => touch.setEditingPoiId(null)))();
+
+  /** Ask for a name when a course is finished: runners see "Route 1" too. */
+  const unnamed = (routes: EventRoute[]) => routes
+    .filter((r) => r.waypoints.length >= 2 && hasPlaceholderName(r.name) && !keptNameRef.current.has(r.id))
+    .map((r) => r.id);
+  const finishCourse = () => {
+    touch.finishCourse();
+    const routeIds = p.activeRoute ? unnamed([p.activeRoute]) : [];
+    if (routeIds.length > 0) setNaming({ routeIds, thenPublish: false });
   };
+  const doneNaming = () => {
+    if (!naming) return;
+    const routeIds = naming.routeIds.slice(1);
+    if (routeIds.length > 0) { setNaming({ ...naming, routeIds }); return; }
+    setNaming(null);
+    if (naming.thenPublish) setSheet('publish');
+  };
+  const namingRoute = p.routes.find((r) => r.id === naming?.routeIds[0]);
 
   const openPublish = () => {
     if (p.isPublished) { p.onShare(); return; }
     p.onBeforePublish();
-    setSheet('publish');
+    const routeIds = unnamed(p.routes.filter((r) => !p.finishedRouteIds.has(r.id)));
+    if (routeIds.length > 0) setNaming({ routeIds, thenPublish: true });
+    else setSheet('publish');
   };
+  const openPublishRef = useRef(openPublish);
+  openPublishRef.current = openPublish;
+  useEffect(() => { if (p.publishOnLoad) openPublishRef.current(); }, [p.publishOnLoad]);
 
   const status = (() => {
     if (p.saveState === 'error') return { text: 'Not saved. Tap to retry', tone: 'text-destructive' };
@@ -205,8 +272,8 @@ const TouchEditor = (p: TouchEditorProps) => {
     <div className="fixed inset-0 flex select-none flex-col bg-card">
       {/* ── Top bar ───────────────────────────────────────────────────── */}
       <header className="z-20 flex shrink-0 items-center gap-1 border-b border-border bg-card px-1.5" style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
-        <button type="button" onClick={() => void leave('/dashboard')} aria-label="Back to dashboard" className="flex h-14 w-11 shrink-0 items-center justify-center text-foreground">
-          {leavingTo && !unsavedLeave ? <Loader2 className="h-5 w-5 animate-spin" /> : <ArrowLeft className="h-5 w-5" />}
+        <button type="button" onClick={() => leave(() => p.onLeave('/dashboard'))} aria-label="Back to dashboard" className="flex h-14 w-11 shrink-0 items-center justify-center text-foreground">
+          {leaving && !unsavedLeave ? <Loader2 className="h-5 w-5 animate-spin" /> : <ArrowLeft className="h-5 w-5" />}
         </button>
         <button
           type="button"
@@ -298,6 +365,7 @@ const TouchEditor = (p: TouchEditorProps) => {
           zoomedOut={p.mapZoomedOut}
           onFindPlace={() => setSheet('find')}
           onImport={() => importRef.current?.click()}
+          onFinish={finishCourse}
           onKeepDrawing={p.onKeepDrawing}
           isPublished={p.isPublished}
           onPublish={openPublish}
@@ -362,7 +430,7 @@ const TouchEditor = (p: TouchEditorProps) => {
         isPaid={p.isPaid}
         onUnlockPro={() => { closeSheet(); p.onUpgrade('manual'); }}
         scoutedCount={p.scoutedCount}
-        onOpenOpsCenter={() => { closeSheet(); void leave(`/dashboard/events/${p.eventId}`); }}
+        onOpenOpsCenter={() => { closeSheet(); leave(() => p.onLeave(`/dashboard/events/${p.eventId}`)); }}
         onScoutLink={() => { closeSheet(); p.onScoutLink(); }}
         onVolunteerLink={() => { closeSheet(); p.onVolunteerLink(); }}
         isPublished={p.isPublished}
@@ -371,7 +439,7 @@ const TouchEditor = (p: TouchEditorProps) => {
       />
       <TouchSheet
         open={!!editingPoi}
-        onClose={() => (dismissMarkerRef.current ?? (() => touch.setEditingPoiId(null)))()}
+        onClose={closeMarker}
         title={editingPoi ? poiTone(editingPoi.type).label : 'Marker'}
       >
         {editingPoi && (
@@ -415,6 +483,14 @@ const TouchEditor = (p: TouchEditorProps) => {
           </div>
         )}
       </TouchSheet>
+      <NameCourseSheet
+        key={namingRoute?.id ?? 'none'}
+        open={!!namingRoute}
+        miles={totalDistanceMiles(namingRoute?.routeCoords ?? [])}
+        taken={p.routes.map((r) => r.name)}
+        onName={(name) => { p.setRoutes((prev) => prev.map((r) => (r.id === namingRoute?.id ? { ...r, name } : r))); doneNaming(); }}
+        onSkip={() => { if (namingRoute) keptNameRef.current.add(namingRoute.id); doneNaming(); }}
+      />
       <AskUsSheet
         open={sheet === 'ask'}
         onClose={closeSheet}
@@ -424,14 +500,23 @@ const TouchEditor = (p: TouchEditorProps) => {
         context={questionContext({ routes: p.routes, pois: p.pois, finishedRouteIds: p.finishedRouteIds, published: p.isPublished, doing })}
       />
 
-      <AlertDialog open={unsavedLeave} onOpenChange={(open) => { if (!open) { setUnsavedLeave(false); setLeavingTo(null); } }}>
+      {/* Shown only when saving takes more than a moment. */}
+      {leaving && !unsavedLeave && (
+        <div className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-4 bg-background/90 px-6 text-center animate-in fade-in-0 fill-mode-both delay-300 duration-200" role="status">
+          <Loader2 className="h-7 w-7 animate-spin text-primary" />
+          <p className="text-base font-semibold text-foreground">Saving your map…</p>
+          <TouchButton variant="outline" onClick={() => setLeaving(null)}>Keep editing</TouchButton>
+        </div>
+      )}
+
+      <AlertDialog open={unsavedLeave} onOpenChange={(open) => { if (!open) { setUnsavedLeave(false); setLeaving(null); } }}>
         <AlertDialogContent className="w-[calc(100%-2rem)] rounded-xl">
           <AlertDialogHeader>
             <AlertDialogTitle>Your last changes aren't saved</AlertDialogTitle>
             <AlertDialogDescription>We couldn't reach the server. Stay here and we'll keep trying, or leave without them.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="gap-2">
-            <AlertDialogAction className="h-12 bg-secondary text-secondary-foreground" onClick={() => leavingTo && p.onLeave(leavingTo)}>Leave anyway</AlertDialogAction>
+            <AlertDialogAction className="h-12 bg-secondary text-secondary-foreground" onClick={() => leaving?.go()}>Leave anyway</AlertDialogAction>
             <AlertDialogCancel className="mt-0 h-12">Stay here</AlertDialogCancel>
           </AlertDialogFooter>
         </AlertDialogContent>

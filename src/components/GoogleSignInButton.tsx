@@ -4,13 +4,15 @@ import { userFacingError } from '@/lib/userFacingError';
 import { logEvent } from '@/lib/analytics';
 import { attributionProperties } from '@/lib/attribution';
 
-const GoogleSignInButton = () => {
+/** `onStart` runs just before the trip to Google. */
+const GoogleSignInButton = ({ onStart }: { onStart?: () => void }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleGoogleSignIn = async () => {
     setError(null);
     setLoading(true);
+    onStart?.();
     logEvent('signup_google_clicked', null, attributionProperties());
     const { error: oauthError } = await supabase.auth.signInWithOAuth({
       provider: 'google',

@@ -21,6 +21,7 @@ interface TouchPanelProps {
   zoomedOut: boolean;
   onFindPlace: () => void;
   onImport: () => void;
+  onFinish: () => void;
   onKeepDrawing: () => void;
   isPublished: boolean;
   onPublish: () => void;
@@ -239,7 +240,7 @@ const TouchPanel = (p: TouchPanelProps) => {
           {p.isSnapping ? <Loader2 className="animate-spin" /> : <Plus />}
           {aim.closesLoop ? 'Close the loop' : 'Add point'}
         </TouchButton>
-        <TouchButton variant="outline" disabled={points < 2 || p.isSnapping} onClick={touch.finishCourse}>Finish</TouchButton>
+        <TouchButton variant="outline" disabled={points < 2 || p.isSnapping} onClick={p.onFinish}>Finish</TouchButton>
       </Buttons>
     </Shell>
   );

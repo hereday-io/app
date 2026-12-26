@@ -50,9 +50,8 @@ const GettingStarted = () => {
           <Step number={1} title="Create your account">
             <p>
               <Link to="/signup" className="text-primary hover:underline font-medium">Sign up</Link>{' '}
-              with Google (one click) or your email. If you use email, check your inbox for a
-              verification link — you can start building immediately, but you'll need to verify
-              before you publish.
+              with Google (one click) or your email and a password. You can start building your
+              map right away.
             </p>
           </Step>
 

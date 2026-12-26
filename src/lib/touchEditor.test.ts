@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  autoMarker, isClosingLoop, isLoop, markerSpot, nearestPointIndex, pointOnLine, TOUCH_POI_TYPES,
+  autoMarker, hasPlaceholderName, isClosingLoop, isLoop, markerSpot, nearestPointIndex, pointOnLine, TOUCH_POI_TYPES,
 } from './touchEditor';
 import { POI_TYPES } from './pois';
 import type { Coord, EventRoute } from '@/types/mapEditor';
@@ -82,4 +82,9 @@ it('reads which end of which route a Start or Finish marker is', () => {
 
 it('offers every marker type the computer editor does', () => {
   expect([...TOUCH_POI_TYPES].sort()).toEqual([...POI_TYPES].sort());
+});
+
+it('knows a name we gave from one the organizer did', () => {
+  for (const name of ['Route 1', 'route 12', 'Route', ' ', '']) expect(hasPlaceholderName(name)).toBe(true);
+  for (const name of ['5K', 'Route 66 Run', 'Lake route', 'Router']) expect(hasPlaceholderName(name)).toBe(false);
 });

@@ -76,4 +76,35 @@ describe('useAutosave', () => {
     await act(async () => { ok = await result.current.handleSave({ silent: true }); });
     expect(ok).toBe(false);
   });
+
+  it('saves the last edit when they leave for another page', async () => {
+    const { rerender, unmount } = setup();
+    await act(() => vi.advanceTimersByTimeAsync(2100));
+    update.mockClear();
+
+    rerender({ eventName: 'B' });
+    await act(async () => unmount());
+    expect(names()).toEqual(['B']);
+
+    // And doesn't keep trying afterwards: a late retry could land on top
+    // of newer edits if the event is open again.
+    update.mockClear();
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('sends one save at a time, so an older one cannot land last', async () => {
+    const { rerender, unmount } = setup();
+    await act(() => vi.advanceTimersByTimeAsync(2100));
+    update.mockClear();
+
+    update.mockImplementationOnce(() => new Promise((r) => { setTimeout(() => r(saved), 5000); }));
+    rerender({ eventName: 'B' });
+    await act(() => vi.advanceTimersByTimeAsync(2100));
+    rerender({ eventName: 'C' });
+    await act(async () => unmount());
+    expect(names()).toEqual(['B']);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(names()).toEqual(['B', 'C']);
+  });
 });

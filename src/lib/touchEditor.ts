@@ -95,3 +95,9 @@ export const TOUCH_POI_TYPES: PoiType[] = [
   'water', 'aid-station', 'restroom', 'parking', 'registration',
   'medical', 'sponsor', 'custom', 'start', 'finish',
 ];
+
+/** "Route 1" is what we call a course until its organizer does. */
+export const hasPlaceholderName = (name: string): boolean => /^(route\s*\d*)?$/i.test(name.trim());
+
+/** What most races call their courses, ready to tap. */
+export const COURSE_NAMES = ['5K', '10K', 'Half marathon'];
