@@ -1269,10 +1269,6 @@ export type Database = {
         Args: { p_activity_id: string; p_reason: string }
         Returns: Json
       }
-      ask_editor_question: {
-        Args: { p_context?: string; p_event_id: string; p_question: string }
-        Returns: Json
-      }
       event_owner_is_paid: { Args: { owner_id: string }; Returns: boolean }
       get_admin_overview: { Args: { p_days?: number }; Returns: Json }
       get_event_analytics: { Args: { p_event_id: string }; Returns: Json }
