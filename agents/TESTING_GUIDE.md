@@ -132,11 +132,22 @@ event without publishing it, generate a scout link, open on the
 phone. The map should still load (uses a service-role read bypassing
 the `public_events` view on purpose).
 
-### Mobile gate untouched
+### Phones get a form, not the editor
 
-Open `/editor?id=X` directly on a phone. Still gated by
+Open `/editor?id=X` directly on a phone. The editor itself is still gated by
 [MobileEditorGate](src/components/editor/MobileEditorGate.tsx) — the
-scout link is the only mobile entry point.
+scout link is the only way to edit a map there.
+
+- **No course drawn yet:** "Send us your course". Send a link; the screen
+  changes to "We've got your course", and the request is in `/admin/crm`
+  under Follow-ups due, on the event's deal, with the next step "Build
+  their map". Open the page again: it still says we've got it.
+- **A course already drawn:** "Open this on a computer", as before.
+- **Turn on airplane mode and send:** the form keeps what you typed and
+  offers it as an email.
+
+The form needs `request_course_build`
+(`20261226120000_course_requests.sql`) in the database.
 
 ---
 

@@ -77,6 +77,9 @@ const RouteEditor = () => {
   const isSnappingRef = useRef(false);
   const [statusText, setStatusText] = useState('Click on the map to start building your route.');
   const [isLoading, setIsLoading] = useState(false);
+  // The phone screen waits for this to know whether a course exists. Unlike
+  // isLoading it never goes back, so a refetch can't clear a half-typed form.
+  const [eventLoad, setEventLoad] = useState<'pending' | 'loaded' | 'failed'>('pending');
   const [selectedBasemap, setSelectedBasemap] = useState('light');
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 1024);
   const [mapboxToken, setMapboxToken] = useState(MAPBOX_TOKEN_FALLBACK);
@@ -165,6 +168,7 @@ const RouteEditor = () => {
         if (error || !data) {
           toast({ title: 'Could not load event', variant: 'destructive' });
           setIsLoading(false);
+          setEventLoad((prev) => (prev === 'loaded' ? prev : 'failed'));
           return;
         }
         setEventName(data.name);
@@ -195,6 +199,7 @@ const RouteEditor = () => {
         setTrackingEnd(data.tracking_end ?? null);
         setStatusText('Event loaded.');
         setIsLoading(false);
+        setEventLoad('loaded');
         // Defer one tick so the state updates above commit before the
         // autosave dirty-tracking effect starts observing.
         setTimeout(() => { initialLoadCompleteRef.current = true; }, 0);
@@ -598,16 +603,27 @@ const RouteEditor = () => {
   }
 
   // Desktop-only gate: editor needs precision pointer + sidebar. Phone users
-  // see a friendly takeover rather than a broken layout.
+  // can send us their course to build, or are pointed to a computer if the
+  // event already has one.
   const isTouchDevice = typeof window !== 'undefined' && (
     window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 768
   );
   if (isTouchDevice) {
+    if (eventId && eventLoad === 'pending') {
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-background">
+          <div className="animate-pulse text-muted-foreground">Loading…</div>
+        </div>
+      );
+    }
     return (
       <MobileEditorGate
         onBack={() => navigate('/dashboard')}
         editorUrl={window.location.href}
         userEmail={user?.email ?? undefined}
+        needsCourse={eventId && eventLoad === 'loaded' && finishedRouteIds.size === 0
+          ? { eventId, eventName }
+          : undefined}
       />
     );
   }
