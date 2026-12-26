@@ -4,7 +4,7 @@ Use this exact structure. Fill in the bracketed sections. Delete any placeholder
 
 ```markdown
 # Hereday.io — Weekly Report
-**Week of [Monday, Month D]–[Sunday, Month D, YYYY]**
+**Week of [Month D]–[Month D, YYYY]** (the 7 days ending at the start of the run day, America/Chicago)
 
 ## Summary
 [2-3 sentences. What's the one-line story of this week? What mattered most?]
@@ -30,20 +30,23 @@ Example:
 ## Business
 
 ### Metrics at a glance
-| Metric | This week | Change |
+Hereday sells one-time Pro unlocks, not subscriptions, so there is no MRR or churn. Test transactions are left out (see SKILL.md step 3).
+
+| Metric | This week | Change vs last week |
 |---|---|---|
-| MRR | $[X] | [+/- $Y, Z%] |
-| New subscriptions | [N] | [+/- vs last week] |
-| Churned | [N] | [+/- vs last week] |
-| Net new customers | [N] | — |
-| Gross revenue (7d) | $[X] | — |
+| Pro unlocks sold | [N] | [+/- N] |
+| Gross revenue (7d) | $[X] | [+/- $Y] |
+| Refunds | [N, $X] | [+/- N] |
+| New paying organizers | [N] | [+/- N] |
+| Checkouts completed / started | [N / N] | — |
+| Promo codes used | [N] | — |
 
 ### Notes
-[2-4 bullets on anything the raw numbers don't tell — cohort quirks, a big account signed, refund spike, campaign results, etc. If nothing notable, say "Numbers track with last week's trend."]
+[2-4 bullets on anything the raw numbers don't tell — a big organizer signed, a refund, a promo code that drove sales, how many test transactions were left out. If nothing notable, say "Numbers track with last week's trend."]
 
 ---
 
-*Generated [Date]. Questions → [user name / email].*
+*Generated [Date] from hereday-io/app and Stripe (read-only). Questions → [user name].*
 ```
 
 ## What NOT to include

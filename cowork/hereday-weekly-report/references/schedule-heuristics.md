@@ -7,8 +7,8 @@ How to propose next week's co-work schedule from this week's signals.
 1. **Open/in-flight PRs** — likely to need pairing or review time
 2. **Commit themes** — if three commits mention "auth flow", that's an active area worth a block
 3. **Blockers from the report** — schedule a sync specifically to unblock
-4. **Metrics anomalies** — a churn spike or MRR dip warrants a business-focused block
-5. **User's stated priorities** if they mention any in the chat
+4. **Metrics anomalies** — a refund spike, a run of abandoned checkouts or a sales drop warrants a business-focused block
+5. **User's stated priorities** if they mention any in the chat or the run's prompt
 
 ## Output format
 
@@ -18,7 +18,7 @@ Propose 3-5 co-work blocks for the coming week (Mon–Fri). Each block has:
 - **Focus** (one line)
 - **Deliverable** (what should exist at end of block)
 
-Default times if user hasn't said otherwise: Tue 10–11:30, Wed 14–15:30, Thu 10–11:30. Ask if you're unsure about their timezone — hereday.io has founders in different regions potentially.
+Default times if the user or the run's prompt hasn't said otherwise: Tue 10–11:30, Wed 14–15:30, Thu 10–11:30, all in America/Chicago. Label the time zone on every block (e.g. "10:00–11:30 CT"). Don't stop to ask about time zones; founders in other regions can convert.
 
 ## Example
 
