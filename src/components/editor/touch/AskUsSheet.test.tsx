@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import AskUsSheet from './AskUsSheet';
 
-const { rpc, logEvent } = vi.hoisted(() => ({ rpc: vi.fn(), logEvent: vi.fn() }));
-vi.mock('@/integrations/supabase/client', () => ({ supabase: { rpc } }));
+const { invoke, logEvent } = vi.hoisted(() => ({ invoke: vi.fn(), logEvent: vi.fn() }));
+vi.mock('@/integrations/supabase/client', () => ({ supabase: { functions: { invoke } } }));
 vi.mock('@/lib/analytics', () => ({ logEvent }));
 
 const show = () => render(
@@ -20,7 +20,7 @@ const type = (value: string) => fireEvent.change(screen.getByLabelText(/your que
 const send = () => fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
 beforeEach(() => {
-  rpc.mockReset().mockResolvedValue({ data: { ok: true }, error: null });
+  invoke.mockReset().mockResolvedValue({ data: { ok: true }, error: null });
   logEvent.mockReset();
 });
 
@@ -31,10 +31,12 @@ describe('AskUsSheet', () => {
     send();
     expect(await screen.findByText("We've got your question")).toBeInTheDocument();
     expect(screen.getByText('director@example.org')).toBeInTheDocument();
-    expect(rpc).toHaveBeenCalledWith('ask_editor_question', {
-      p_event_id: 'evt-1',
-      p_question: 'How do I show two laps?',
-      p_context: 'drawing the course, 1.2 mi (not finished), 0 markers, draft',
+    expect(invoke).toHaveBeenCalledWith('editor-question', {
+      body: {
+        eventId: 'evt-1',
+        question: 'How do I show two laps?',
+        context: 'drawing the course, 1.2 mi (not finished), 0 markers, draft',
+      },
     });
   });
 
@@ -42,12 +44,12 @@ describe('AskUsSheet', () => {
     show();
     send();
     expect(screen.getByRole('alert')).toHaveTextContent('Type your question first.');
-    expect(rpc).not.toHaveBeenCalled();
+    expect(invoke).not.toHaveBeenCalled();
   });
 
   it.each([
-    ['the database has no such function yet', () => rpc.mockResolvedValue({ data: null, error: { code: 'PGRST202', message: 'nope' } })],
-    ['the phone is offline', () => rpc.mockRejectedValue(new TypeError('Failed to fetch'))],
+    ['the email could not be sent', () => invoke.mockResolvedValue({ data: null, error: new Error('Edge Function returned a non-2xx status code') })],
+    ['the phone is offline', () => invoke.mockRejectedValue(new TypeError('Failed to fetch'))],
   ])('keeps the words and offers email when %s', async (_, arrange) => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     arrange();

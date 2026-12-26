@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { Check, Loader2, Send } from 'lucide-react';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { supabase } from '@/integrations/supabase/client';
 import { logEvent } from '@/lib/analytics';
+import { invokeFunction } from '@/lib/edgeFunctions';
 import { MAX_QUESTION, SUPPORT_EMAIL, questionMailto } from '@/lib/editorQuestion';
 import TouchButton from './TouchButton';
 import TouchSheet from './TouchSheet';
@@ -20,9 +20,9 @@ interface AskUsSheetProps {
 }
 
 /**
- * The way out when someone is stuck. Files the question in the CRM as work
- * due today; if that fails for any reason, the same words go into an email,
- * so asking never hits a dead end of its own.
+ * The way out when someone is stuck. The question is emailed to us from
+ * the server; if that fails for any reason, the same words go into an email
+ * of their own, so asking never hits a dead end.
  */
 const AskUsSheet = ({ open, onClose, eventId, eventName, userEmail, context }: AskUsSheetProps) => {
   const [question, setQuestion] = useState('');
@@ -40,17 +40,9 @@ const AskUsSheet = ({ open, onClose, eventId, eventName, userEmail, context }: A
     e.preventDefault();
     if (!question.trim()) { setEmpty(true); return; }
     setState('sending');
-    let error: unknown = null;
     try {
-      ({ error } = await supabase.rpc('ask_editor_question', {
-        p_event_id: eventId,
-        p_question: question.trim(),
-        p_context: context,
-      }));
-    } catch (err) {
-      error = err;
-    }
-    if (error) {
+      await invokeFunction('editor-question', { eventId, question: question.trim(), context });
+    } catch (error) {
       console.error('[AskUsSheet] question failed', error);
       setState('failed');
       logEvent('editor_question_failed', eventId, { surface: 'touch' });

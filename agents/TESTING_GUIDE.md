@@ -162,13 +162,14 @@ changes to it. Use a draft event.
    Come back: the marker is there, the drawing is where you left it, and
    a computer shows the marker after a refresh.
 6. **Publish:** check the link, publish, and tap Share the map.
-7. **Ask us:** send a question. It is in `/admin/crm` under Follow-ups
-   due, on the event's deal, with the next step "Answer their question".
+7. **Ask us:** send a question. It arrives at hello@hereday.io with the
+   event and where you were, and Reply goes to the address you signed in
+   with.
    In airplane mode the sheet keeps the words and offers email.
 
-Ask us needs `ask_editor_question`
-(`20261226170000_editor_questions.sql`) in the database. Without it,
-every question falls back to email.
+Ask us needs the `editor-question` edge function deployed. Without it,
+every question falls back to a ready-written email in the organizer's own
+mail app.
 
 ---
 

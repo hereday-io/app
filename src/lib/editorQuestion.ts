@@ -1,6 +1,6 @@
 /**
- * "Ask us" in the phone editor. A question is filed in the CRM by the
- * ask_editor_question RPC (supabase/migrations/20261226170000_editor_questions.sql).
+ * "Ask us" in the phone editor. The editor-question edge function emails
+ * the question to SUPPORT_EMAIL, and a reply goes to the organizer.
  */
 
 import { totalDistanceMiles } from '@/lib/geo';
@@ -9,7 +9,7 @@ import type { EventRoute, RoutePoi } from '@/types/mapEditor';
 
 export const SUPPORT_EMAIL = 'hello@hereday.io';
 
-/** Matches the RPC's limit. */
+/** Matches the edge function's limit. */
 export const MAX_QUESTION = 2000;
 
 /** Where the organizer was when they asked, so the first reply can be an
