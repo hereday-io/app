@@ -29,7 +29,7 @@ export function useMapLayers({
   highlightedPoiType, finishedRouteIds, pendingPoiType,
   selectedPoiId, poiSnapToRoute, mapboxToken, eventIsPro, eventId,
   setRoutes, setPois, setSelectedPoiId, setIsSnapping,
-  deletePoiWithUndo, onUnlockSponsors, onGenerateStatusLink,
+  deletePoiWithUndo, onUnlockSponsors, onGenerateStatusLink, touch,
 }: {
   mapRef: MutableRefObject<mapboxgl.Map | null>;
   newPoiIdRef: MutableRefObject<string | null>;
@@ -55,6 +55,12 @@ export function useMapLayers({
   deletePoiWithUndo: (poiId: string) => void;
   onUnlockSponsors: () => void;
   onGenerateStatusLink: () => void;
+  /**
+   * Set in the phone editor. Markers then stay put under a finger that is
+   * only panning past them, and a tap reports the marker instead of opening
+   * a popover on it. Point handles are drawn by useTouchEditing.
+   */
+  touch?: { onTapPoi: (poiId: string) => void; onTapScouted: () => void };
 }) {
   const navigate = useNavigate();
   const markersRef = useRef<mapboxgl.Marker[]>([]);
@@ -65,6 +71,9 @@ export function useMapLayers({
   const popoverRootsRef = useRef<Map<string, Root>>(new Map());
   // Track route IDs that have Mapbox layers so we can clean up deleted routes
   const renderedRouteIdsRef = useRef<Set<string>>(new Set());
+  // Read through a ref so a new callback never forces a full redraw.
+  const touchRef = useRef(touch);
+  touchRef.current = touch;
 
   useEffect(() => {
     const map = mapRef.current;
@@ -117,7 +126,7 @@ export function useMapLayers({
       // POI type is armed: nothing should be grabbable when the next click is
       // meant to place a marker or extend the line.
       const editing = routes.find((r) => r.id === activeRouteId);
-      if (editing?.visible && editing.waypoints.length > 1
+      if (!touchRef.current && editing?.visible && editing.waypoints.length > 1
         && finishedRouteIds.has(editing.id) && !pendingPoiType) {
         map.addSource(VERTEX_LAYER, {
           type: 'geojson',
@@ -191,6 +200,23 @@ export function useMapLayers({
         inner.style.cssText = `width:${size}px;height:${size}px;border-radius:50%;background:${tone.dot};border:3px solid ${isHighlighted ? 'white' : 'rgba(255,255,255,0.5)'};box-shadow:${selectionRing}0 2px 8px rgba(0,0,0,${isHighlighted ? 0.3 : 0.1});display:flex;align-items:center;justify-content:center;font-size:${isHighlighted ? 14 : 12}px;opacity:${isHighlighted ? 1 : 0.4};transition:transform 0.15s ease, box-shadow 0.2s;pointer-events:none;`;
         inner.textContent = tone.emoji;
         el.appendChild(inner);
+
+        if (touchRef.current) {
+          // 28px drawn, 44px tappable.
+          el.style.padding = '8px';
+          el.style.cursor = 'pointer';
+          el.setAttribute('role', 'button');
+          el.setAttribute('aria-label', `Edit ${poi.title || tone.label}`);
+          el.addEventListener('click', () => touchRef.current?.onTapPoi(poi.id));
+          const pin = new mapboxgl.Marker({ element: el }).setLngLat(poi.coordinates).addTo(map);
+          if (newPoiIdRef.current === poi.id) {
+            inner.classList.add('poi-drop-in');
+            newPoiIdRef.current = null;
+          }
+          markersRef.current.push(pin);
+          return;
+        }
+
         el.addEventListener('mouseenter', () => {
           inner.style.transform = 'scale(1.25)';
           inner.style.boxShadow = `${selectionRing}0 4px 12px rgba(0,0,0,0.35)`;
@@ -378,6 +404,10 @@ export function useMapLayers({
         inner.textContent = tone.emoji;
         el.appendChild(inner);
         el.addEventListener('click', () => {
+          if (touchRef.current) {
+            touchRef.current.onTapScouted();
+            return;
+          }
           // Fly-to preview the scouted marker, then bounce to the
           // Ops Center where the organizer accepts/dismisses.
           mapRef.current?.flyTo({
@@ -397,10 +427,15 @@ export function useMapLayers({
       });
     };
 
-    if (map.isStyleLoaded()) {
+    // Not gated on isStyleLoaded(): that is also false while tiles or a line
+    // we just added are loading, and waiting for 'style.load' then means
+    // waiting for an event that already fired. A marker placed at such a
+    // moment stayed invisible until the next edit. If the style really isn't
+    // there yet, addSource throws and the listener below draws it instead.
+    try {
       render();
-    } else {
-      map.once('style.load', render);
+    } catch (err) {
+      if (map.isStyleLoaded()) throw err;
     }
 
     // Also re-render when style changes (basemap switch)

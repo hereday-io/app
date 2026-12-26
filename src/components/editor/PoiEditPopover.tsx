@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { Trash2, Move, X, Megaphone, Crown, Radio } from 'lucide-react';
 import type { RoutePoi, SponsorBlock } from '@/types/mapEditor';
 import { poiTone } from '@/lib/pois';
@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { PRO_PRICE } from '@/lib/plans';
+import { shrinkPhoto } from '@/lib/shrinkPhoto';
 
 // Types whose marker flow benefits from a clickable web link (sponsor
 // activations, registration pages, custom "see details" pins). Regular
@@ -30,6 +31,12 @@ interface PoiEditPopoverProps {
   onUpgradeClick?: () => void;
   /** Opens the event-wide volunteer-status-link dialog. */
   onGenerateStatusLink?: () => void;
+  /** Set in the phone editor, which shows this full width in a sheet and
+   *  moves markers with a button instead of a drag. */
+  onMove?: () => void;
+  /** Filled with this card's own close, which keeps unsaved edits, so the
+   *  sheet around it can close the same way. */
+  dismissRef?: MutableRefObject<(() => void) | null>;
 }
 
 /**
@@ -41,7 +48,8 @@ interface PoiEditPopoverProps {
  * but now uses shadcn primitives, is accessible (labels, focus ring,
  * Escape-to-close), and dark-mode safe via CSS variables.
  */
-const PoiEditPopover = ({ poi, onSave, onDelete, onClose, isPro, sponsorOverflow, onUpgradeClick, onGenerateStatusLink }: PoiEditPopoverProps) => {
+const PoiEditPopover = ({ poi, onSave, onDelete, onClose, isPro, sponsorOverflow, onUpgradeClick, onGenerateStatusLink, onMove, dismissRef }: PoiEditPopoverProps) => {
+  const touch = !!onMove;
   const tone = poiTone(poi.type);
   const hasWebLink = WEB_LINK_TYPES.has(poi.type);
 
@@ -84,20 +92,29 @@ const PoiEditPopover = ({ poi, onSave, onDelete, onClose, isPro, sponsorOverflow
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Auto-focus the title on open so keyboard users can start editing
-  // immediately without an extra tab.
+  // immediately without an extra tab. On a phone that would open the
+  // keyboard over the card before anyone has seen it.
   useEffect(() => {
+    if (touch) return;
     titleInputRef.current?.focus();
     titleInputRef.current?.select();
-  }, []);
+  }, [touch]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      setNewImageDataUrl(reader.result as string);
+    const show = (dataUrl: string) => {
+      setNewImageDataUrl(dataUrl);
       setImageCleared(false);
     };
+    if (touch) {
+      // Straight from the camera a photo is several MB, too much to send
+      // from a park with two bars.
+      void shrinkPhoto(file).then(show);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => show(reader.result as string);
     reader.readAsDataURL(file);
   };
 
@@ -178,6 +195,10 @@ const PoiEditPopover = ({ poi, onSave, onDelete, onClose, isPro, sponsorOverflow
     else onClose();
   };
 
+  useEffect(() => {
+    if (dismissRef) dismissRef.current = handleDismiss;
+  });
+
   const handleLogoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -209,7 +230,8 @@ const PoiEditPopover = ({ poi, onSave, onDelete, onClose, isPro, sponsorOverflow
   return (
     <div
       onKeyDown={handleKeyDown}
-      className="w-[280px] font-body text-foreground"
+      // Inputs under 16px make iOS zoom the page when tapped.
+      className={`font-body text-foreground ${touch ? 'w-full [&_input]:!text-base [&_textarea]:!text-base [&_input:not([type=color])]:min-h-11' : 'w-[280px]'}`}
       role="dialog"
       aria-label={`Edit ${tone.label} marker`}
     >
@@ -223,24 +245,27 @@ const PoiEditPopover = ({ poi, onSave, onDelete, onClose, isPro, sponsorOverflow
         </div>
         <div className="flex-1 min-w-0">
           <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
-            {tone.label} Marker
+            {touch ? 'Name' : `${tone.label} Marker`}
           </p>
           <Input
             ref={titleInputRef}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder={tone.label}
-            className="h-auto border-0 shadow-none px-0 py-0 text-[15px] font-bold focus-visible:ring-0"
+            aria-label="Marker name"
+            className={touch ? 'mt-1 font-semibold' : 'h-auto border-0 shadow-none px-0 py-0 text-[15px] font-bold focus-visible:ring-0'}
           />
         </div>
-        <button
-          type="button"
-          onClick={handleDismiss}
-          aria-label="Close"
-          className="text-muted-foreground hover:text-foreground shrink-0 -mt-3 -mr-1"
-        >
-          <X className="h-4 w-4" />
-        </button>
+        {!touch && (
+          <button
+            type="button"
+            onClick={handleDismiss}
+            aria-label="Close"
+            className="text-muted-foreground hover:text-foreground shrink-0 -mt-3 -mr-1"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        )}
       </div>
 
       {/* Description */}
@@ -467,24 +492,36 @@ const PoiEditPopover = ({ poi, onSave, onDelete, onClose, isPro, sponsorOverflow
       )}
 
       {/* Coordinates + move hint */}
-      <div className="mt-2.5 px-2.5 py-1.5 bg-muted rounded-lg flex items-center justify-between gap-2">
-        <span className="text-[11px] font-mono text-muted-foreground truncate">{coordStr}</span>
-        <span className="text-[10px] text-muted-foreground inline-flex items-center gap-1 shrink-0">
-          <Move className="h-3 w-3" />
-          Drag to move
-        </span>
-      </div>
+      {touch ? (
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => { if (hasChanges()) handleSave(); else onClose(); onMove(); }}
+          className="mt-4 h-12 w-full gap-2 text-base"
+        >
+          <Move className="h-4 w-4" />
+          Move on the map
+        </Button>
+      ) : (
+        <div className="mt-2.5 px-2.5 py-1.5 bg-muted rounded-lg flex items-center justify-between gap-2">
+          <span className="text-[11px] font-mono text-muted-foreground truncate">{coordStr}</span>
+          <span className="text-[10px] text-muted-foreground inline-flex items-center gap-1 shrink-0">
+            <Move className="h-3 w-3" />
+            Drag to move
+          </span>
+        </div>
+      )}
 
       {/* Actions */}
       <div className="flex items-center justify-between mt-3.5 pt-3 border-t border-border">
         <button
           onClick={() => { onDelete(); onClose(); }}
-          className="text-destructive text-xs font-semibold inline-flex items-center gap-1 hover:opacity-80"
+          className={`text-destructive font-semibold inline-flex items-center gap-1 hover:opacity-80 ${touch ? 'h-12 px-2 text-base' : 'text-xs'}`}
         >
           <Trash2 className="h-3 w-3" />
           Remove
         </button>
-        <Button onClick={handleSave} size="sm" className="h-8 px-4 text-xs">
+        <Button onClick={handleSave} size="sm" className={touch ? 'h-12 px-8 text-base' : 'h-8 px-4 text-xs'}>
           Done
         </Button>
       </div>

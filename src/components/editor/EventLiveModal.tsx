@@ -6,8 +6,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { CheckCircle2, Copy, ExternalLink, Check, Crown, LayoutDashboard } from 'lucide-react';
+import { CheckCircle2, Copy, ExternalLink, Check, Crown, LayoutDashboard, Share2 } from 'lucide-react';
 import ShareQrCode from '@/components/editor/ShareQrCode';
+import { logEvent } from '@/lib/analytics';
 import { PRO_PRICE } from '@/lib/plans';
 
 interface EventLiveModalProps {
@@ -20,6 +21,9 @@ interface EventLiveModalProps {
   isPro: boolean;
   onOpenOpsCenter: () => void;
   onUnlockPro: () => void;
+  /** On a phone, sharing opens the phone's own share sheet (Messages,
+   *  Instagram, AirDrop), so that leads and copying the link comes second. */
+  touch?: boolean;
 }
 
 /**
@@ -29,7 +33,7 @@ interface EventLiveModalProps {
  * own, and Free events are never pointed at the locked Ops Center.
  */
 const EventLiveModal = ({
-  open, onClose, publicUrl, eventName, eventId, isPro, onOpenOpsCenter, onUnlockPro,
+  open, onClose, publicUrl, eventName, eventId, isPro, onOpenOpsCenter, onUnlockPro, touch = false,
 }: EventLiveModalProps) => {
   const [copied, setCopied] = useState(false);
 
@@ -44,9 +48,19 @@ const EventLiveModal = ({
     }
   };
 
+  const canShare = touch && typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  const handleShare = async () => {
+    try {
+      await navigator.share({ title: eventName, url: publicUrl });
+      logEvent('public_share', eventId, { source: 'editor', method: 'native' });
+    } catch {
+      // Closed without sharing, or refused; the link and QR are right here.
+    }
+  };
+
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="sm:max-w-md overflow-hidden p-0 gap-0">
+      <DialogContent className={`sm:max-w-md overflow-hidden p-0 gap-0 ${touch ? 'max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto rounded-xl' : ''}`}>
         {/* Header */}
         <div className="px-6 pt-6 pb-5 text-center border-b border-border">
           <div className="h-14 w-14 rounded-full bg-emerald-500/10 border-2 border-emerald-500/20 flex items-center justify-center mx-auto mb-4">
@@ -60,6 +74,13 @@ const EventLiveModal = ({
 
         {/* Body */}
         <div className="px-6 py-5 space-y-3">
+          {canShare && (
+            <Button className="h-12 w-full gap-2 text-base" onClick={handleShare}>
+              <Share2 className="h-4 w-4" />
+              Share the map
+            </Button>
+          )}
+
           {/* URL copy row */}
           <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/50 pr-1.5 pl-3 py-2">
             <span className="flex-1 text-xs text-foreground truncate font-mono select-all">{publicUrl}</span>
@@ -76,7 +97,7 @@ const EventLiveModal = ({
           {/* Race-day QR code — scans straight to the public page. */}
           <ShareQrCode url={publicUrl} eventName={eventName} eventId={eventId} />
 
-          <Button className="w-full gap-2" asChild>
+          <Button className="w-full gap-2" variant={canShare ? 'outline' : 'default'} asChild>
             <a href={publicUrl} target="_blank" rel="noopener noreferrer">
               <ExternalLink className="h-4 w-4" />
               Preview public page

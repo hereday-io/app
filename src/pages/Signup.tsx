@@ -11,6 +11,7 @@ import GoogleSignInButton from '@/components/GoogleSignInButton';
 import AuthLayout, { AUTH_LABEL } from '@/components/auth/AuthLayout';
 import { useSeoMeta } from '@/hooks/useSeoMeta';
 import { MIN_PASSWORD_LENGTH, userFacingError } from '@/lib/userFacingError';
+import { FIRST_EVENT, rememberFirstEvent } from '@/lib/returnTo';
 import { FREE_LIMITS, PRO_PRICE } from '@/lib/plans';
 
 // Lightweight password strength heuristic. We deliberately skip zxcvbn
@@ -85,8 +86,14 @@ const Signup = () => {
       );
     } else {
       logEvent('signup_form_submitted', null, { method: 'email', ...attributionProperties() });
-      toast({ title: 'Account created', description: 'Check your inbox to verify your email. You can start building right away.' });
-      navigate('/dashboard');
+      if (data.session) {
+        navigate(FIRST_EVENT);
+      } else {
+        // Only if email confirmation is ever switched on in Supabase. It's
+        // off today: nobody gets an email, and they're signed in already.
+        toast({ title: 'Confirm your email', description: `We sent a link to ${email}. Open it to start your map.` });
+        navigate('/login');
+      }
     }
     setLoading(false);
   };
@@ -190,11 +197,7 @@ const Signup = () => {
                 )}
               </p>
             </div>
-          ) : (
-            <p className="text-[11.5px] text-muted-foreground leading-[1.5]">
-              We'll send you a confirmation email.
-            </p>
-          )}
+          ) : null}
         </div>
 
         {error && (
@@ -222,7 +225,7 @@ const Signup = () => {
           <div className="flex-1 h-px bg-border" />
         </div>
 
-        <GoogleSignInButton />
+        <GoogleSignInButton onStart={rememberFirstEvent} />
       </form>
 
       <p className="text-[11.5px] text-center text-muted-foreground mt-7 leading-[1.5]">

@@ -29,3 +29,15 @@ export function takeReturnTo(): string | null {
     return null;
   }
 }
+
+/** Someone new goes straight to their first event, unless a link they
+ *  followed was already taking them somewhere. */
+export const FIRST_EVENT = '/dashboard?new=1';
+
+export function rememberFirstEvent(): void {
+  try {
+    if (!sessionStorage.getItem(KEY)) sessionStorage.setItem(KEY, FIRST_EVENT);
+  } catch {
+    /* storage blocked: they land on the dashboard instead */
+  }
+}

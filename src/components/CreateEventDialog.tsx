@@ -2,18 +2,14 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import FormDialog, { FormDialogActions } from '@/components/FormDialog';
+import TouchDateField from '@/components/TouchDateField';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { errorToast } from '@/lib/userFacingError';
 import { useMapboxToken } from '@/hooks/useMapboxToken';
 import CitySearch from '@/components/editor/CitySearch';
+import { isTouchScreen } from '@/lib/touchEditor';
 import { normalizeSlug, isUniqueViolation, withRandomTail } from '@/lib/slug';
 
 interface CreateEventDialogProps {
@@ -30,6 +26,7 @@ const CreateEventDialog = ({ open, onOpenChange, userId, onCreated }: CreateEven
   const [date, setDate] = useState('');
   const [startTime, setStartTime] = useState('');
   const [saving, setSaving] = useState(false);
+  const [touch] = useState(isTouchScreen);
   const { toast } = useToast();
   const { token: mapboxToken } = useMapboxToken();
 
@@ -88,54 +85,71 @@ const CreateEventDialog = ({ open, onOpenChange, userId, onCreated }: CreateEven
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="font-display">New Event</DialogTitle>
-          <DialogDescription>Create a new event map to get started.</DialogDescription>
-        </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4 pt-2">
-          <div className="space-y-2">
-            <Label htmlFor="event-name">Event name *</Label>
-            <Input
-              id="event-name"
-              placeholder="Spring Marathon 2026"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
+    <FormDialog
+      open={open}
+      onOpenChange={handleOpenChange}
+      title="New Event"
+      description="Create a new event map to get started."
+      hideDescriptionOnTouch
+    >
+      <form onSubmit={handleSubmit} className={touch ? 'space-y-4' : 'space-y-4 pt-2'}>
+        <div className="space-y-2">
+          <Label htmlFor="event-name">Event name *</Label>
+          <Input
+            id="event-name"
+            placeholder="Spring Marathon"
+            autoComplete="off"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            // The keyboard's Done key would otherwise create the event
+            // before the fields it covers have been seen.
+            enterKeyHint={touch ? 'done' : undefined}
+            onKeyDown={(e) => {
+              if (touch && e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
+            }}
+            required
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="event-city">City</Label>
+          {mapboxToken ? (
+            <CitySearch
+              id="event-city"
+              value={city}
+              onChange={(val, center) => {
+                setCity(val);
+                if (center) setCityCenter(center);
+              }}
+              token={mapboxToken}
             />
-          </div>
+          ) : (
+            <Input
+              id="event-city"
+              placeholder="San Francisco"
+              value={city}
+              onChange={(e) => setCity(e.target.value)}
+            />
+          )}
+        </div>
+        <div className="grid grid-cols-2 gap-3">
           <div className="space-y-2">
-            <Label>City</Label>
-            {mapboxToken ? (
-              <CitySearch
-                value={city}
-                onChange={(val, center) => {
-                  setCity(val);
-                  if (center) setCityCenter(center);
-                }}
-                token={mapboxToken}
-              />
+            <Label htmlFor="event-date">Event date</Label>
+            {touch ? (
+              <TouchDateField id="event-date" type="date" value={date} onChange={setDate} placeholder="Pick a date" />
             ) : (
-              <Input
-                placeholder="San Francisco"
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-              />
-            )}
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-2">
-              <Label htmlFor="event-date">Event date</Label>
               <Input
                 id="event-date"
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
               />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="event-start-time">Start time</Label>
+            )}
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="event-start-time">Start time</Label>
+            {touch ? (
+              <TouchDateField id="event-start-time" type="time" value={startTime} onChange={setStartTime} placeholder="Pick a time" />
+            ) : (
               <Input
                 id="event-start-time"
                 type="time"
@@ -143,22 +157,24 @@ const CreateEventDialog = ({ open, onOpenChange, userId, onCreated }: CreateEven
                 onChange={(e) => setStartTime(e.target.value)}
                 placeholder="07:00"
               />
-            </div>
+            )}
           </div>
-          {/* No Pro offer here: nobody has seen the event yet, so there's
-              nothing to pay for. Pro is offered where it earns its place —
-              hitting a limit, branding, the Ops Center, and after publish. */}
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="ghost" onClick={() => handleOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={saving || !name.trim()}>
-              {saving ? 'Creating…' : 'Create Event'}
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+        </div>
+        {/* No Pro offer here: nobody has seen the event yet, so there's
+            nothing to pay for. Pro is offered where it earns its place —
+            hitting a limit, branding, the Ops Center, and after publish. */}
+        <FormDialogActions onCancel={() => handleOpenChange(false)}>
+          <Button type="submit" disabled={saving || !name.trim()}>
+            {saving ? 'Creating…' : 'Create Event'}
+          </Button>
+        </FormDialogActions>
+        {touch && (
+          <p className="text-center text-sm text-muted-foreground">
+            Only the name is needed. Add the rest later.
+          </p>
+        )}
+      </form>
+    </FormDialog>
   );
 };
 

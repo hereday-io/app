@@ -4,8 +4,10 @@ import { BASEMAP_OPTIONS } from '@/lib/geo';
 
 /** Creates the Mapbox map and keeps its basemap and size up to date. */
 export function useEditorMap({
-  mapRef, mapContainerRef, mapboxToken, authLoading, searchParams, selectedBasemap,
+  touch, mapRef, mapContainerRef, mapboxToken, authLoading, searchParams, selectedBasemap,
 }: {
+  /** The phone editor: north stays up and there's no compass. */
+  touch: boolean;
   mapRef: MutableRefObject<mapboxgl.Map | null>;
   mapContainerRef: RefObject<HTMLDivElement>;
   mapboxToken: string;
@@ -40,9 +42,16 @@ export function useEditorMap({
       zoom: initialZoom,
     });
 
+    if (touch) {
+      // Two fingers should only zoom. A map knocked off north is hard to
+      // put right with a thumb, and nothing here needs it.
+      map.dragRotate.disable();
+      map.touchZoomRotate.disableRotation();
+      map.touchPitch.disable();
+    }
     // Compass only: zoom buttons already sit by the bottom sheet, and two
     // sets of +/- on one map read as two different controls.
-    map.addControl(new mapboxgl.NavigationControl({ showZoom: false }), 'top-right');
+    else map.addControl(new mapboxgl.NavigationControl({ showZoom: false }), 'top-right');
     // Country-level zoom means there's no start location yet (see
     // EditorCoachMark). jumpTo/fitBounds/flyTo all end in zoomend.
     setMapZoomedOut(initialZoom < 9);

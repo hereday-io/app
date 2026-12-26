@@ -153,9 +153,7 @@ describe('RouteEditor mounts', () => {
     expect(thrown, thrown instanceof Error ? thrown.message : String(thrown)).toBeNull();
   });
 
-  it('offers to email the editor link on a phone', () => {
-    // The gate's "Email me this link" button only renders when it is
-    // handed the URL — a phone visitor otherwise hits a dead end.
+  it('gives a phone the touch editor, not a dead end', () => {
     const original = window.matchMedia;
     window.matchMedia = ((query: string) => ({
       ...original(query),
@@ -163,12 +161,13 @@ describe('RouteEditor mounts', () => {
     })) as typeof window.matchMedia;
     try {
       render(
-        <MemoryRouter initialEntries={['/editor?event=evt-1']}>
+        <MemoryRouter initialEntries={['/editor?id=evt-1']}>
           <RouteEditor />
         </MemoryRouter>
       );
-      expect(screen.getByText('Open this on a computer')).toBeTruthy();
-      expect(screen.getByRole('button', { name: /email me this link/i })).toBeTruthy();
+      expect(screen.getByRole('tab', { name: 'Course' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Ask us' })).toBeTruthy();
+      expect(screen.queryByText(/on a computer/i)).toBeNull();
     } finally {
       window.matchMedia = original;
     }

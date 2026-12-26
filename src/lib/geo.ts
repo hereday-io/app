@@ -9,7 +9,8 @@ export function totalDistanceMiles(coords: Coord[]): number {
   return total;
 }
 
-function haversine(a: Coord, b: Coord): number {
+/** Miles between two coordinates. */
+export function haversine(a: Coord, b: Coord): number {
   const R = 3958.8; // Earth radius in miles
   const dLat = toRad(b[1] - a[1]);
   const dLon = toRad(b[0] - a[0]);
@@ -23,6 +24,20 @@ function haversine(a: Coord, b: Coord): number {
 
 function toRad(deg: number): number {
   return (deg * Math.PI) / 180;
+}
+
+/** A phone on a weak signal can leave a request open for minutes. Giving up
+ *  lets the caller draw the segment straight and say so. */
+const DIRECTIONS_TIMEOUT_MS = 12_000;
+
+async function fetchWithTimeout(url: string): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), DIRECTIONS_TIMEOUT_MS);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function getSnappedRoute(
@@ -44,7 +59,7 @@ export async function getSnappedRoute(
     const coordStr = chunk.map((c) => `${c[0]},${c[1]}`).join(';');
     const url = `https://api.mapbox.com/directions/v5/mapbox/walking/${coordStr}?geometries=geojson&overview=full&access_token=${token}`;
 
-    const res = await fetch(url);
+    const res = await fetchWithTimeout(url);
     if (!res.ok) continue;
     const data = await res.json();
 

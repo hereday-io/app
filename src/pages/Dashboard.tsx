@@ -464,35 +464,29 @@ const Dashboard = () => {
     setEvents((prev) => prev.map((e) => (e.id === paidEventId ? { ...e, paid_at: row.paid_at } : e)));
   });
 
-  const setPublished = async (event: Event, publish: boolean) => {
-    const action = publish ? 'publish' : 'unpublish';
+  const unpublish = async (event: Event) => {
     const { data: rows, error } = await supabase
       .from('events')
-      .update({ status: publish ? 'published' : 'draft' })
+      .update({ status: 'draft' })
       .eq('id', event.id)
       .select('id');
     // On failure, don't refetch: the row on screen already shows the true
     // status, and the toast says why it didn't change.
     if (error) {
-      toast(errorToast(error, { action, logLabel: `Dashboard ${action}` }));
+      toast(errorToast(error, { action: 'unpublish', logLabel: 'Dashboard unpublish' }));
       return;
     }
     if ((rows?.length ?? 0) === 0) {
       // RLS matched no row: this account no longer owns the event.
       toast({
-        title: `Can't ${action}: you no longer have access to this event`,
+        title: "Can't unpublish: you no longer have access to this event",
         description: 'It may have been moved to another account. Reload to check.',
         variant: 'destructive',
       });
       return;
     }
-    if (publish) {
-      logEvent('event_published', event.id, { source: 'dashboard' });
-      toast({ title: `${event.name} is published`, description: 'Anyone with the link can see the public map.' });
-    } else {
-      logEvent('event_unpublished', event.id, { source: 'dashboard' });
-      toast({ title: `${event.name} is unpublished`, description: 'The public map link is off until you publish again.' });
-    }
+    logEvent('event_unpublished', event.id, { source: 'dashboard' });
+    toast({ title: `${event.name} is unpublished`, description: 'The public map link is off until you publish again.' });
     fetchEvents();
   };
 
@@ -524,7 +518,9 @@ const Dashboard = () => {
       });
       return;
     }
-    void setPublished(event, true);
+    // The editor's publish step puts Start and Finish on the course, shows
+    // the link, and ends on the share screen.
+    navigate(`/editor?id=${event.id}&publish=1`);
   };
 
   // Lazy-imports @react-pdf/renderer on click so it stays out of the
@@ -573,23 +569,27 @@ const Dashboard = () => {
   }, [pdfLoadingEventId, displayName, user, toast]);
 
   // Deep links from lifecycle emails: ?duplicate=<id> opens "Copy for next
-  // year", ?checklist=<id> downloads the race-day checklist. Once, after
+  // year", ?checklist=<id> downloads the race-day checklist. From sign up:
+  // ?new=1 starts the first event, unless there is one already. Once, after
   // the events load; then the param is dropped so a refresh doesn't repeat it.
   const deepLinkHandled = useRef(false);
   useEffect(() => {
     if (loading || deepLinkHandled.current) return;
     const duplicateId = searchParams.get('duplicate');
     const checklistId = searchParams.get('checklist');
-    if (!duplicateId && !checklistId) return;
+    const firstEvent = searchParams.get('new') === '1';
+    if (!duplicateId && !checklistId && !firstEvent) return;
     deepLinkHandled.current = true;
+    if (firstEvent && events.length === 0 && !loadError) setCreateOpen(true);
     const target = events.find((e) => e.id === (duplicateId ?? checklistId));
     if (target && duplicateId) setDuplicateEvent(target);
     else if (target) void handleDownloadChecklist(target);
     const next = new URLSearchParams(searchParams);
     next.delete('duplicate');
     next.delete('checklist');
+    next.delete('new');
     setSearchParams(next, { replace: true });
-  }, [loading, events, searchParams, setSearchParams, handleDownloadChecklist]);
+  }, [loading, loadError, events, searchParams, setSearchParams, handleDownloadChecklist]);
 
   const today = new Date().toISOString().split('T')[0];
   const isPastEvent = (e: Event) => !!e.event_date && e.event_date < today;
@@ -1131,7 +1131,7 @@ const Dashboard = () => {
             <AlertDialogCancel>Keep published</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
-                if (unpublishEvent) void setPublished(unpublishEvent, false);
+                if (unpublishEvent) void unpublish(unpublishEvent);
                 setUnpublishEvent(null);
               }}
             >

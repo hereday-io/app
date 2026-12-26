@@ -9,7 +9,7 @@ import { ToastAction } from '@/components/ui/toast';
 import type { Coord, EventRoute, RoutePoi, PoiType } from '@/types/mapEditor';
 import { totalDistanceMiles, ROUTE_COLORS } from '@/lib/geo';
 import { poiTone } from '@/lib/pois';
-import { uploadPendingImages } from '@/lib/poiImageUpload';
+import { uploadPendingImages, withUploadedImages } from '@/lib/poiImageUpload';
 import { makeRoute } from '@/lib/makeRoute';
 import { logEvent } from '@/lib/analytics';
 import { rememberReturnTo } from '@/lib/returnTo';
@@ -19,7 +19,7 @@ import RouteBuilderToolbar from '@/components/editor/RouteBuilderToolbar';
 import MapBottomSheet from '@/components/map/MapBottomSheet';
 import EditorCoachMark from '@/components/editor/EditorCoachMark';
 import SnapModePill from '@/components/editor/SnapModePill';
-import MobileEditorGate from '@/components/editor/MobileEditorGate';
+import TouchEditor from '@/components/editor/touch/TouchEditor';
 import ScoutLinkDialog from '@/components/editor/ScoutLinkDialog';
 import StatusTokenDialog from '@/components/editor/StatusTokenDialog';
 import { type ScoutedPoiRecord } from '@/components/editor/ScoutReviewPanel';
@@ -31,6 +31,7 @@ import type { PublishResult } from '@/components/editor/PublishConfirmPopover';
 import { isUniqueViolation } from '@/lib/slug';
 import { usePaywall } from '@/hooks/usePaywall';
 import { useCheckoutReturn } from '@/hooks/useCheckoutReturn';
+import { useAppendPoint } from '@/hooks/editor/useAppendPoint';
 import { useAutosave } from '@/hooks/editor/useAutosave';
 import { useEditorMap } from '@/hooks/editor/useEditorMap';
 import { useElevationMarker } from '@/hooks/editor/useElevationMarker';
@@ -38,8 +39,10 @@ import { useMapClicks } from '@/hooks/editor/useMapClicks';
 import { useMapCursorHint } from '@/hooks/editor/useMapCursorHint';
 import { useMapLayers } from '@/hooks/editor/useMapLayers';
 import { useRouteActions } from '@/hooks/editor/useRouteActions';
+import { useTouchEditing } from '@/hooks/editor/useTouchEditing';
 import { useVertexEditing } from '@/hooks/editor/useVertexEditing';
 import { useVertexGestures } from '@/hooks/editor/useVertexGestures';
+import { autoMarker, isTouchScreen } from '@/lib/touchEditor';
 import { errorToast } from '@/lib/userFacingError';
 
 // Mapbox token fetched from backend at runtime
@@ -50,7 +53,13 @@ const RouteEditor = () => {
   const eventId = searchParams.get('id');
   const navigate = useNavigate();
   const { user, loading: authLoading } = useAuth();
+  // Coming back to the tab refreshes the session and hands us a new `user`
+  // object. Effects that load data key on the id, or every app switch on a
+  // phone would reload the event over whatever was just drawn.
+  const userId = user?.id;
   const { toast } = useToast();
+  // Decided once: swapping editors mid-edit would drop the map underneath.
+  const [isTouch] = useState(isTouchScreen);
 
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
@@ -77,6 +86,7 @@ const RouteEditor = () => {
   const isSnappingRef = useRef(false);
   const [statusText, setStatusText] = useState('Click on the map to start building your route.');
   const [isLoading, setIsLoading] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [selectedBasemap, setSelectedBasemap] = useState('light');
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 1024);
   const [mapboxToken, setMapboxToken] = useState(MAPBOX_TOKEN_FALLBACK);
@@ -154,7 +164,7 @@ const RouteEditor = () => {
   }, [user, authLoading, navigate]);
 
   useEffect(() => {
-    if (!eventId || !user) return;
+    if (!eventId || !userId) return;
     setIsLoading(true);
     supabase
       .from('events')
@@ -164,6 +174,7 @@ const RouteEditor = () => {
       .then(({ data, error }) => {
         if (error || !data) {
           toast({ title: 'Could not load event', variant: 'destructive' });
+          setLoadFailed(true);
           setIsLoading(false);
           return;
         }
@@ -177,12 +188,17 @@ const RouteEditor = () => {
           : [makeRoute('Route 1', ROUTE_COLORS[0])];
         setRoutes(loadedRoutes);
         setActiveRouteId(loadedRoutes[0]?.id ?? '');
-        // Mark routes with existing waypoints as finished
-        const finished = new Set<string>();
-        loadedRoutes.forEach((r) => { if (r.waypoints.length >= 2) finished.add(r.id); });
-        setFinishedRouteIds(finished);
         const rawPois = data.pois as unknown;
-        setPois(Array.isArray(rawPois) ? (rawPois as RoutePoi[]) : []);
+        const loadedPois = Array.isArray(rawPois) ? (rawPois as RoutePoi[]) : [];
+        setPois(loadedPois);
+        // Mark routes with existing waypoints as finished. Phones drop a page
+        // that has been in the background a while, so there a draft with no
+        // Finish yet was most likely cut off mid-drawing: let it carry on.
+        const cutOff = (r: EventRoute) => isTouch && data.status !== 'published'
+          && !loadedPois.some((p) => p.id === `auto-finish-${r.id}`);
+        const finished = new Set<string>();
+        loadedRoutes.forEach((r) => { if (r.waypoints.length >= 2 && !cutOff(r)) finished.add(r.id); });
+        setFinishedRouteIds(finished);
         const rawScouted = (data as { scouted_pois?: unknown }).scouted_pois;
         setScoutedPois(Array.isArray(rawScouted) ? (rawScouted as ScoutedPoiRecord[]) : []);
 
@@ -265,13 +281,13 @@ const RouteEditor = () => {
           }
         }
       });
-  }, [eventId, user, toast]);
+  }, [eventId, userId, isTouch, toast]);
 
   const { mapReady, mapZoomedOut } = useEditorMap({
-    mapRef, mapContainerRef, mapboxToken, authLoading, searchParams, selectedBasemap,
+    touch: isTouch, mapRef, mapContainerRef, mapboxToken, authLoading, searchParams, selectedBasemap,
   });
 
-  useMapCursorHint({ mapRef, activeRouteId, pendingPoiType, routes, finishedRouteIds });
+  useMapCursorHint({ enabled: !isTouch, mapRef, activeRouteId, pendingPoiType, routes, finishedRouteIds });
 
   // Helper to auto-place start/finish POIs for a route
   const autoPlaceStartFinish = useCallback((routeId: string, waypoints: Coord[]) => {
@@ -284,6 +300,8 @@ const RouteEditor = () => {
       const filtered = prev.filter(
         (p) => !(p.id.startsWith(`auto-start-${routeId}`) || p.id.startsWith(`auto-finish-${routeId}`))
       );
+      // Finishing again only moves them: keep what's been written on them.
+      const written = (end: 'start' | 'finish') => prev.find((p) => p.id === `auto-${end}-${routeId}`);
       return [
         ...filtered,
         {
@@ -291,6 +309,7 @@ const RouteEditor = () => {
           type: 'start' as PoiType,
           title: 'Start',
           description: '',
+          ...written('start'),
           coordinates: startCoord,
         },
         {
@@ -298,23 +317,36 @@ const RouteEditor = () => {
           type: 'finish' as PoiType,
           title: 'Finish',
           description: '',
+          ...written('finish'),
           coordinates: finishCoord,
         },
       ];
     });
   }, []);
 
+  /** Places Start and Finish and stops the route taking new points. */
+  const finishRoute = useCallback((route: EventRoute) => {
+    if (route.waypoints.length < 2) return;
+    autoPlaceStartFinish(route.id, route.waypoints);
+    setFinishedRouteIds((prev) => new Set(prev).add(route.id));
+    setStatusText(`Route finished · ${totalDistanceMiles(route.routeCoords).toFixed(2)} mi — Start & Finish added`);
+  }, [autoPlaceStartFinish]);
+
+  const appendPoint = useAppendPoint({
+    routes, activeRouteId, snapToRoads, mapboxToken, isSnappingRef, vertexUndoRef,
+    setRoutes, setIsSnapping, setStatusText,
+  });
+
   useVertexGestures({
-    mapRef, routesRef, suppressClickRef, activeRouteId, finishedRouteIds, pendingPoiType,
+    enabled: !isTouch, mapRef, routesRef, suppressClickRef, activeRouteId, finishedRouteIds, pendingPoiType,
     commitVertexMove, commitVertexDelete, setRoutes, setStatusText,
   });
 
   useMapClicks({
-    mapRef, suppressClickRef, vertexUndoRef, newPoiIdRef, isSnappingRef,
+    enabled: !isTouch, mapRef, suppressClickRef, newPoiIdRef,
     routes, activeRouteId, finishedRouteIds, pendingPoiType, keepPoiTypeArmed,
-    poiSnapToRoute, snapToRoads, mapboxToken, autoPlaceStartFinish, commitVertexInsert,
-    setRoutes, setPois, setPendingPoiType, setSelectedPoiId, setFinishedRouteIds,
-    setIsSnapping, setStatusText,
+    poiSnapToRoute, appendPoint, autoPlaceStartFinish, commitVertexInsert,
+    setPois, setPendingPoiType, setSelectedPoiId, setFinishedRouteIds, setStatusText,
   });
 
   useMapLayers({
@@ -326,6 +358,9 @@ const RouteEditor = () => {
     deletePoiWithUndo: (poiId) => deletePoiWithUndo(poiId),
     onUnlockSponsors: () => setUpgradeModalTrigger('sponsors'),
     onGenerateStatusLink: () => setStatusTokenDialogOpen(true),
+    touch: isTouch
+      ? { onTapPoi: (id) => touch.tapMarker(id), onTapScouted: () => navigate(`/dashboard/events/${eventId}`) }
+      : undefined,
   });
 
   // Materializes any POI images that are still base64 data URLs into the
@@ -335,11 +370,24 @@ const RouteEditor = () => {
   // image slots per POI: the main photo (imageDataUrl) and the optional
   // sponsor logo (sponsor.logoDataUrl).
   const materializePoiImages = useCallback(async (input: RoutePoi[]): Promise<RoutePoi[]> => {
-    if (!user || !eventId) return input;
-    const { pois: out, changed } = await uploadPendingImages(input, user.id, eventId);
-    if (changed) setPois(out);
+    if (!userId || !eventId) return input;
+    const { pois: out, changed, failed } = await uploadPendingImages(input, userId, eventId);
+    if (changed) {
+      // Uploading takes seconds on a phone, so only swap the images: a
+      // marker added, moved or renamed meanwhile must survive.
+      const before = new Map(input.map((p) => [p.id, p]));
+      const after = new Map(out.map((p) => [p.id, p]));
+      setPois((prev) => prev.map((p) => withUploadedImages(p, before.get(p.id), after.get(p.id))));
+    }
+    if (failed > 0) {
+      toast({
+        title: failed === 1 ? "A photo didn't upload" : `${failed} photos didn't upload`,
+        description: 'Everything else is fine. Add it again when you have a better signal.',
+        variant: 'destructive',
+      });
+    }
     return out;
-  }, [user, eventId]);
+  }, [userId, eventId, toast]);
 
   const { handleSave, isSaving, saveState, lastSavedAt, retryCountdown } = useAutosave({
     eventId, eventName, city, eventDate, routes, pois, scoutedPois,
@@ -516,10 +564,73 @@ const RouteEditor = () => {
   const { addRoute, importRoutes, deleteRoute, undoLastWaypoint, clearActiveRoute } = useRouteActions({
     mapRef, routesRef, vertexUndoRef, isSnappingRef,
     eventId, routes, pois, activeRoute, activeRouteId, finishedRouteIds,
-    snapToRoads, mapboxToken, canAddRoute, autoPlaceStartFinish,
+    snapToRoads, mapboxToken, canAddRoute, autoPlaceStartFinish, isTouch,
     onPaywall: () => setUpgradeModalTrigger('routes'),
     setRoutes, setPois, setActiveRouteId, setFinishedRouteIds, setIsSnapping, setStatusText,
   });
+
+  const markerCount = pois.filter((p) => !autoMarker(p.id)).length;
+  const touch = useTouchEditing({
+    enabled: isTouch, mapRef, mapReady, routesRef, vertexUndoRef, newPoiIdRef,
+    eventId, routes, pois, activeRoute, finishedRouteIds, isSnapping, selectedBasemap,
+    canAddMarker: () => canAddPoi(markerCount),
+    appendPoint, commitVertexMove, commitVertexInsert, commitVertexDelete, undoLastWaypoint,
+    finishRoute: () => { if (activeRoute) finishRoute(activeRoute); },
+    onMarkerLimit: (type) => {
+      logEvent('paywall_hit', eventId, { trigger: 'pois', poi_type: type });
+      setUpgradeModalTrigger('pois');
+    },
+    setPois, setActiveRouteId,
+  });
+
+  const handlePlacePicked = (center: [number, number]) => {
+    mapRef.current?.flyTo({ center, zoom: isTouch ? 15.5 : 14, duration: 1500 });
+    // Fill an empty City from the searched spot. The result's own
+    // name may be a park or street, so ask for the town (types=place).
+    if (!city.trim() && mapboxToken) {
+      fetch(`https://api.mapbox.com/geocoding/v5/mapbox.places/${center[0]},${center[1]}.json?types=place&limit=1&access_token=${mapboxToken}`)
+        .then((r) => r.json())
+        .then((geo: { features?: { text?: string }[] }) => {
+          const town = geo?.features?.[0]?.text;
+          if (town) setCity((prev) => (prev.trim() ? prev : town));
+        })
+        .catch(() => { /* City stays empty; the organizer can type it. */ });
+    }
+  };
+
+  // The "your map is live" email links here with ?share=1. The top bar
+  // handles that on a computer.
+  const shareOnLoad = isTouch && searchParams.get('share') === '1' && eventStatus === 'published' && !!eventSlug;
+  useEffect(() => {
+    if (shareOnLoad) setLiveModalOpen(true);
+  }, [shareOnLoad]);
+
+  // The dashboard's Publish button links here with ?publish=1, so an event
+  // goes live from one place: with Start and Finish on the map, a look at
+  // the link first, and the share screen after.
+  const wantsPublish = useRef(searchParams.get('publish') === '1');
+  const [publishOnLoad, setPublishOnLoad] = useState(false);
+  useEffect(() => {
+    if (!wantsPublish.current || isLoading || !eventSlug) return;
+    wantsPublish.current = false;
+    // Drop the param so a refresh doesn't repeat it. Not navigate(), and
+    // keeping history.state: see useCheckoutReturn.
+    const url = new URL(window.location.href);
+    url.searchParams.delete('publish');
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`);
+    // After the load has settled, so the markers added here count as edits.
+    setTimeout(() => {
+      const ownFinish = pois.some((p) => p.type === 'finish' && !autoMarker(p.id));
+      if (!isTouch && eventStatus !== 'published' && !ownFinish) {
+        routes.filter((r) => !pois.some((p) => p.id === `auto-finish-${r.id}`)).forEach(finishRoute);
+      }
+      setPublishOnLoad(true);
+    }, 0);
+  }, [isLoading, eventSlug, eventStatus, isTouch, routes, pois, finishRoute]);
+
+  useEffect(() => {
+    if (isTouch && userId && eventId) logEvent('editor_opened', eventId, { surface: 'touch' });
+  }, [isTouch, userId, eventId]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -597,31 +708,15 @@ const RouteEditor = () => {
     );
   }
 
-  // Desktop-only gate: editor needs precision pointer + sidebar. Phone users
-  // see a friendly takeover rather than a broken layout.
-  const isTouchDevice = typeof window !== 'undefined' && (
-    window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 768
-  );
-  if (isTouchDevice) {
-    return (
-      <MobileEditorGate
-        onBack={() => navigate('/dashboard')}
-        editorUrl={window.location.href}
-        userEmail={user?.email ?? undefined}
-      />
-    );
-  }
-
-  return (
-    <div className="h-screen flex flex-col bg-background overflow-hidden">
-      <EditorTour active={tourActive} onEnd={() => setTourActive(false)} />
-      <KeyboardShortcutsOverlay open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+  // Shared by both editors.
+  const dialogs = (
+    <>
       <UpgradeModal
         open={upgradeModalTrigger !== null}
         onClose={() => setUpgradeModalTrigger(null)}
         trigger={upgradeModalTrigger ?? 'routes'}
         eventId={eventId}
-        onBeforeRedirect={() => handleSave({ silent: true })}
+        onBeforeRedirect={async () => { await handleSave({ silent: true }); }}
       />
       {eventSlug && (
         <EventLiveModal
@@ -631,6 +726,7 @@ const RouteEditor = () => {
           eventName={eventName}
           eventId={eventId}
           isPro={eventIsPro}
+          touch={isTouch}
           onOpenOpsCenter={() => navigate(`/dashboard/events/${eventId}`)}
           onUnlockPro={() => {
             setLiveModalOpen(false);
@@ -654,6 +750,88 @@ const RouteEditor = () => {
           userId={user.id}
         />
       )}
+    </>
+  );
+
+  if (isTouch) {
+    return (
+      <>
+        {dialogs}
+        <TouchEditor
+          mapRef={mapRef}
+          mapContainerRef={mapContainerRef}
+          touch={touch}
+          mapboxToken={mapboxToken}
+          mapZoomedOut={mapZoomedOut}
+          isLoading={isLoading}
+          loadFailed={loadFailed || !eventId}
+          eventId={eventId ?? ''}
+          userId={userId ?? ''}
+          userEmail={user?.email}
+          eventName={eventName}
+          setEventName={setEventName}
+          eventDate={eventDate}
+          setEventDate={setEventDate}
+          city={city}
+          setCity={setCity}
+          onPlacePicked={handlePlacePicked}
+          routes={routes}
+          activeRoute={activeRoute}
+          finishedRouteIds={finishedRouteIds}
+          setRoutes={setRoutes}
+          onSelectRoute={setActiveRouteId}
+          onAddRoute={addRoute}
+          onImportRoutes={(files) => void importRoutes(files)}
+          onDeleteRoute={deleteRoute}
+          onKeepDrawing={() => handleResumeRoute(activeRouteId)}
+          snapToRoads={snapToRoads}
+          setSnapToRoads={setSnapToRoads}
+          isSnapping={isSnapping}
+          pois={pois}
+          onPatchPoi={(id, patch) => setPois((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)))}
+          onDeletePoi={deletePoiWithUndo}
+          selectedBasemap={selectedBasemap}
+          setSelectedBasemap={setSelectedBasemap}
+          logoUrl={logoUrl}
+          setLogoUrl={setLogoUrl}
+          brandingStyle={brandingStyle}
+          setBrandingStyle={setBrandingStyle}
+          isPaid={isPaid}
+          onUpgrade={setUpgradeModalTrigger}
+          saveState={saveState}
+          onSave={handleSave}
+          onLeave={navigate}
+          onCloseWindow={() => {
+            if (upgradeModalTrigger !== null) setUpgradeModalTrigger(null);
+            else if (scoutLinkDialogOpen) setScoutLinkDialogOpen(false);
+            else if (statusTokenDialogOpen) setStatusTokenDialogOpen(false);
+            else if (liveModalOpen) setLiveModalOpen(false);
+            else return false;
+            return true;
+          }}
+          slug={eventSlug}
+          isPublished={eventStatus === 'published'}
+          isPublishing={isPublishing}
+          canPublish={canPublish}
+          // Drafts often stop here: drawn, never finished, never live. So
+          // publishing finishes the course instead of asking for it.
+          onBeforePublish={() => routes.filter((r) => !finishedRouteIds.has(r.id)).forEach(finishRoute)}
+          publishOnLoad={publishOnLoad}
+          onPublish={handlePublish}
+          onShare={() => setLiveModalOpen(true)}
+          scoutedCount={scoutedPois.length}
+          onScoutLink={() => setScoutLinkDialogOpen(true)}
+          onVolunteerLink={() => setStatusTokenDialogOpen(true)}
+        />
+      </>
+    );
+  }
+
+  return (
+    <div className="h-screen flex flex-col bg-background overflow-hidden">
+      <EditorTour active={tourActive} onEnd={() => setTourActive(false)} />
+      <KeyboardShortcutsOverlay open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      {dialogs}
       {/* Scout review was intentionally removed from the editor —
           the organizer reviews scouted markers in the Ops Center now
           (see agents/prd_organizer_experience.md). The editor shows
@@ -676,20 +854,7 @@ const RouteEditor = () => {
         onBack={() => navigate('/dashboard')}
         onUndo={undoLastWaypoint}
         onClearRoute={clearActiveRoute}
-        onLocationSelect={(center) => {
-          mapRef.current?.flyTo({ center, zoom: 14, duration: 1500 });
-          // Fill an empty City from the searched spot. The result's own
-          // name may be a park or street, so ask for the town (types=place).
-          if (!city.trim() && mapboxToken) {
-            fetch(`https://api.mapbox.com/geocoding/v5/mapbox.places/${center[0]},${center[1]}.json?types=place&limit=1&access_token=${mapboxToken}`)
-              .then((r) => r.json())
-              .then((geo: { features?: { text?: string }[] }) => {
-                const town = geo?.features?.[0]?.text;
-                if (town) setCity((prev) => (prev.trim() ? prev : town));
-              })
-              .catch(() => { /* City stays empty; the organizer can type it. */ });
-          }
-        }}
+        onLocationSelect={handlePlacePicked}
         searchOpenSignal={searchOpenSignal}
         onHelp={() => setTourActive(true)}
         onScoutLink={() => setScoutLinkDialogOpen(true)}
@@ -699,6 +864,7 @@ const RouteEditor = () => {
         isPublishing={isPublishing}
         isPublished={eventStatus === 'published'}
         openShareOnLoad={searchParams.get('share') === '1'}
+        openPublishOnLoad={publishOnLoad}
         canPublish={canPublish}
         pendingScoutedCount={scoutedPois.length}
         onReviewScouts={() => navigate(`/dashboard/events/${eventId}`)}
@@ -706,12 +872,7 @@ const RouteEditor = () => {
         eventSlug={eventSlug}
         eventId={eventId}
         canFinishRoute={!!activeRoute && activeRoute.waypoints.length >= 3 && !finishedRouteIds.has(activeRouteId)}
-        onFinishRoute={() => {
-          if (!activeRoute || activeRoute.waypoints.length < 2) return;
-          autoPlaceStartFinish(activeRouteId, activeRoute.waypoints);
-          setFinishedRouteIds((prev) => new Set(prev).add(activeRouteId));
-          setStatusText(`Route finished · ${totalDistanceMiles(activeRoute.routeCoords).toFixed(2)} mi — Start & Finish added`);
-        }}
+        onFinishRoute={() => { if (activeRoute) finishRoute(activeRoute); }}
         sidebarOpen={sidebarOpen}
         onToggleSidebar={() => setSidebarOpen((v) => !v)}
       />

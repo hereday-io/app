@@ -8,18 +8,7 @@ import type { EventRoute, RoutePoi, PoiType } from '@/types/mapEditor';
 import { totalDistanceMiles, BASEMAP_OPTIONS } from '@/lib/geo';
 import { poiTone, poisByCategory, POI_CATEGORIES, POI_CATEGORY_ORDER } from '@/lib/pois';
 import BrandingPanel from '@/components/editor/BrandingPanel';
-
-import basemapStreets  from '@/assets/basemap-streets.jpg';
-import basemapOutdoors from '@/assets/basemap-outdoors.jpg';
-import basemapLight    from '@/assets/basemap-light.jpg';
-import basemapSatellite from '@/assets/basemap-satellite.jpg';
-
-const BASEMAP_THUMBS: Record<string, string> = {
-  streets: basemapStreets,
-  outdoors: basemapOutdoors,
-  light: basemapLight,
-  satellite: basemapSatellite,
-};
+import { BASEMAP_THUMBS } from '@/lib/basemapThumbs';
 
 function reorder<T>(list: T[], from: number, to: number): T[] {
   const result = [...list];

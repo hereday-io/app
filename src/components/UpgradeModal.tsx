@@ -79,13 +79,13 @@ const UpgradeModal = ({ open, onClose, trigger = 'manual', eventId, onBeforeRedi
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md max-h-[calc(100dvh-1rem)] overflow-y-auto">
         <DialogHeader>
           <div className="flex items-center gap-3 mb-1">
             <div className="h-10 w-10 rounded-full bg-amber-100 flex items-center justify-center shrink-0">
               <Crown className="h-5 w-5 text-amber-600" />
             </div>
-            <div>
+            <div className="text-left">
               <DialogTitle className="text-lg font-display leading-tight">{copy.headline}</DialogTitle>
               <DialogDescription className="mt-0.5 text-sm">{copy.sub}</DialogDescription>
             </div>

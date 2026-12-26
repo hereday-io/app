@@ -6,8 +6,10 @@ import type { EventRoute, PoiType } from '@/types/mapEditor';
 
 /** The crosshair, and the tip by the mouse that says what a click will do. */
 export function useMapCursorHint({
-  mapRef, activeRouteId, pendingPoiType, routes, finishedRouteIds,
+  enabled, mapRef, activeRouteId, pendingPoiType, routes, finishedRouteIds,
 }: {
+  /** False in the phone editor: there's no mouse to follow. */
+  enabled: boolean;
   mapRef: MutableRefObject<mapboxgl.Map | null>;
   activeRouteId: string;
   pendingPoiType: PoiType | null;
@@ -17,7 +19,7 @@ export function useMapCursorHint({
   // Cursor style + tooltip that follows the mouse
   useEffect(() => {
     const map = mapRef.current;
-    if (!map) return;
+    if (!map || !enabled) return;
 
     // Custom 32×32 crosshair — the native CSS `crosshair` is tiny on
     // most OSes. SVG data-URI with a 1.5px stroke, centered at 16,16.
@@ -86,5 +88,5 @@ export function useMapCursorHint({
       tooltip.remove();
       canvas.style.cursor = '';
     };
-  }, [mapRef, activeRouteId, pendingPoiType, routes, finishedRouteIds]);
+  }, [enabled, mapRef, activeRouteId, pendingPoiType, routes, finishedRouteIds]);
 }

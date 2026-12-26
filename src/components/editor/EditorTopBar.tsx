@@ -64,6 +64,9 @@ interface EditorTopBarProps {
   /** Open the Share popover once the event shows as published
    *  (?share=1, the link in the "your map is live" email). */
   openShareOnLoad?: boolean;
+  /** Open the publish step (?publish=1, the dashboard's Publish button).
+   *  Nothing happens for an event that's already live. */
+  openPublishOnLoad?: boolean;
 }
 
 const EditorTopBar = ({
@@ -99,6 +102,7 @@ const EditorTopBar = ({
   lastSavedAt,
   retryCountdown,
   openShareOnLoad = false,
+  openPublishOnLoad = false,
 }: EditorTopBarProps) => {
   // Force-show text labels on toolbar buttons for the first 3 editor
   // sessions so new users discover Tour, Scout, Undo, etc. After 3
@@ -470,6 +474,7 @@ const EditorTopBar = ({
               slug={eventSlug ?? null}
               canPublish={canPublish}
               isPublishing={!!isPublishing}
+              openOnLoad={openPublishOnLoad}
               onConfirm={async (slug) => (await onPublish(slug)) ?? 'ok'}
             />
           )

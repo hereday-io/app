@@ -1,8 +1,7 @@
 import { useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type mapboxgl from 'mapbox-gl';
-import { useToast } from '@/hooks/use-toast';
 import { VERTEX_LAYER } from '@/hooks/editor/layers';
-import { getSnappedRoute, snapToNearestRoute, totalDistanceMiles } from '@/lib/geo';
+import { snapToNearestRoute, totalDistanceMiles } from '@/lib/geo';
 import { poiTone } from '@/lib/pois';
 import type { Coord, EventRoute, PoiType, RoutePoi } from '@/types/mapEditor';
 
@@ -12,40 +11,34 @@ import type { Coord, EventRoute, PoiType, RoutePoi } from '@/types/mapEditor';
  * Double-click finishes the route.
  */
 export function useMapClicks({
-  mapRef, suppressClickRef, vertexUndoRef, newPoiIdRef, isSnappingRef,
+  enabled, mapRef, suppressClickRef, newPoiIdRef,
   routes, activeRouteId, finishedRouteIds, pendingPoiType, keepPoiTypeArmed,
-  poiSnapToRoute, snapToRoads, mapboxToken, autoPlaceStartFinish, commitVertexInsert,
-  setRoutes, setPois, setPendingPoiType, setSelectedPoiId, setFinishedRouteIds,
-  setIsSnapping, setStatusText,
+  poiSnapToRoute, appendPoint, autoPlaceStartFinish, commitVertexInsert,
+  setPois, setPendingPoiType, setSelectedPoiId, setFinishedRouteIds, setStatusText,
 }: {
+  /** False in the phone editor, where a tap means something else. */
+  enabled: boolean;
   mapRef: MutableRefObject<mapboxgl.Map | null>;
   suppressClickRef: MutableRefObject<boolean>;
-  vertexUndoRef: MutableRefObject<{ routeId: string; route: EventRoute }[]>;
   newPoiIdRef: MutableRefObject<string | null>;
-  isSnappingRef: MutableRefObject<boolean>;
   routes: EventRoute[];
   activeRouteId: string;
   finishedRouteIds: Set<string>;
   pendingPoiType: PoiType | null;
   keepPoiTypeArmed: boolean;
   poiSnapToRoute: boolean;
-  snapToRoads: boolean;
-  mapboxToken: string;
+  appendPoint: (coord: Coord) => Promise<void>;
   autoPlaceStartFinish: (routeId: string, waypoints: Coord[]) => void;
   commitVertexInsert: (routeId: string, pos: Coord) => Promise<void>;
-  setRoutes: Dispatch<SetStateAction<EventRoute[]>>;
   setPois: Dispatch<SetStateAction<RoutePoi[]>>;
   setPendingPoiType: Dispatch<SetStateAction<PoiType | null>>;
   setSelectedPoiId: Dispatch<SetStateAction<string | null>>;
   setFinishedRouteIds: Dispatch<SetStateAction<Set<string>>>;
-  setIsSnapping: Dispatch<SetStateAction<boolean>>;
   setStatusText: Dispatch<SetStateAction<string>>;
 }) {
-  const { toast } = useToast();
-
   useEffect(() => {
     const map = mapRef.current;
-    if (!map) return;
+    if (!map || !enabled) return;
 
     // Disable default double-click zoom so our handler works
     map.doubleClickZoom.disable();
@@ -123,96 +116,7 @@ export function useMapClicks({
         return;
       }
 
-      const route = routes.find((r) => r.id === activeRouteId);
-      if (!route) return;
-
-      // Drawing a new point supersedes any pending vertex-edit undos —
-      // keeping both stacks would make Ctrl+Z undo them out of order.
-      vertexUndoRef.current = [];
-
-      const nextWaypoints = [...route.waypoints, rawCoord];
-
-      // ── Freeform: append coord directly ────────────────────────────────
-      if (!snapToRoads) {
-        const newCoords = [...route.routeCoords, rawCoord];
-        const prevCounts = route.segmentCoordCounts ?? route.waypoints.map(() => 1);
-        setRoutes((prev) =>
-          prev.map((r) =>
-            r.id === activeRouteId
-              ? { ...r, waypoints: nextWaypoints, routeCoords: newCoords, segmentCoordCounts: [...prevCounts, 1] }
-              : r
-          )
-        );
-        return;
-      }
-
-      // ── First snap point: record it, snapping needs ≥2 waypoints ───────
-      if (nextWaypoints.length < 2) {
-        setRoutes((prev) =>
-          prev.map((r) =>
-            r.id === activeRouteId
-              ? { ...r, waypoints: nextWaypoints, routeCoords: [rawCoord], segmentCoordCounts: [1] }
-              : r
-          )
-        );
-        return;
-      }
-
-      // ── Snap mode: snap only the new segment and append ─────────────────
-      // This preserves any freeform segments already drawn and avoids
-      // re-snapping the whole route when the user switches modes mid-draw.
-      if (isSnappingRef.current) return;
-      const prevWaypoint = route.waypoints[route.waypoints.length - 1];
-
-      setRoutes((prev) =>
-        prev.map((r) =>
-          r.id === activeRouteId ? { ...r, waypoints: nextWaypoints } : r
-        )
-      );
-
-      isSnappingRef.current = true;
-      setIsSnapping(true);
-      setStatusText('Snapping to roads...');
-      try {
-        const snappedSegment = await getSnappedRoute([prevWaypoint, rawCoord], mapboxToken);
-        // Append snapped segment; skip its first coord (already end of existing path)
-        const tail = snappedSegment.slice(route.routeCoords.length > 0 ? 1 : 0);
-        const newCoords = [...route.routeCoords, ...tail];
-        const prevCounts = route.segmentCoordCounts ?? route.waypoints.map(() => 1);
-        setRoutes((prev) =>
-          prev.map((r) =>
-            r.id === activeRouteId
-              ? { ...r, waypoints: nextWaypoints, routeCoords: newCoords, segmentCoordCounts: [...prevCounts, tail.length || 1] }
-              : r
-          )
-        );
-        setStatusText(`${nextWaypoints.length} waypoints · ${totalDistanceMiles(newCoords).toFixed(2)} mi`);
-      } catch {
-        const newCoords = route.routeCoords.length > 0
-          ? [...route.routeCoords, rawCoord]
-          : nextWaypoints;
-        const prevCounts = route.segmentCoordCounts ?? route.waypoints.map(() => 1);
-        setRoutes((prev) =>
-          prev.map((r) =>
-            r.id === activeRouteId
-              ? { ...r, waypoints: nextWaypoints, routeCoords: newCoords, segmentCoordCounts: [...prevCounts, 1] }
-              : r
-          )
-        );
-        // Visible failure, not a silently-cleared status hint. Organizers
-        // need to know when a segment went straight-line so they can
-        // decide whether to retry (brief Directions outage) or rework
-        // the waypoint (road missing from Mapbox's network).
-        toast({
-          title: 'Snapping unavailable',
-          description: 'Drew a straight line for this segment. Undo and retry, or leave it as-is.',
-          variant: 'destructive',
-        });
-        setStatusText('Segment drawn straight — road snap unavailable.');
-      } finally {
-        isSnappingRef.current = false;
-        setIsSnapping(false);
-      }
+      await appendPoint(rawCoord);
     };
 
     const onDblClick = (e: mapboxgl.MapMouseEvent) => {
@@ -236,10 +140,10 @@ export function useMapClicks({
       map.doubleClickZoom.enable();
     };
   }, [
-    activeRouteId, pendingPoiType, keepPoiTypeArmed, poiSnapToRoute, snapToRoads, routes,
-    autoPlaceStartFinish, finishedRouteIds, commitVertexInsert, mapboxToken, toast,
+    enabled, activeRouteId, pendingPoiType, keepPoiTypeArmed, poiSnapToRoute, routes,
+    appendPoint, autoPlaceStartFinish, finishedRouteIds, commitVertexInsert,
     // Refs and state setters, which never change:
-    mapRef, suppressClickRef, vertexUndoRef, newPoiIdRef, isSnappingRef, setRoutes, setPois,
-    setPendingPoiType, setSelectedPoiId, setFinishedRouteIds, setIsSnapping, setStatusText,
+    mapRef, suppressClickRef, newPoiIdRef, setPois,
+    setPendingPoiType, setSelectedPoiId, setFinishedRouteIds, setStatusText,
   ]);
 }

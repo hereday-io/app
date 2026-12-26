@@ -132,11 +132,56 @@ event without publishing it, generate a scout link, open on the
 phone. The map should still load (uses a service-role read bypassing
 the `public_events` view on purpose).
 
-### Mobile gate untouched
+---
 
-Open `/editor?id=X` directly on a phone. Still gated by
-[MobileEditorGate](src/components/editor/MobileEditorGate.tsx) — the
-scout link is the only mobile entry point.
+## Phone editor
+
+`/editor?id=X` on a phone or tablet opens the touch editor
+([TouchEditor](src/components/editor/touch/TouchEditor.tsx)): the same
+event and autosave as on a computer, with a crosshair fixed in the middle
+of the map. Nothing on the map drags. You move the map, and the button at
+the bottom acts on the spot under the crosshair.
+
+Browser emulation covers the logic but not a thumb, the keyboard or the
+phone's own map drawing, so run this on a real phone before shipping
+changes to it. Use a draft event.
+
+0. **Create:** tap New event. The form fills the screen and the keyboard
+   stays down until you tap a field. Pick a date and a time: both boxes
+   stay inside the screen and show what you picked. Edit details and
+   Duplicate use the same window.
+1. **Start:** tap Find it, search for a park, tap Start here.
+2. **Draw:** move the map to each turn and tap Add point. The line follows
+   the roads. Undo takes the last point off. Near the start the button
+   reads Close the loop. Tap Finish. It asks for a name: tap 5K, type
+   one, or skip.
+3. **Edit course:** tap a point, move the map, tap Put it here. Then put
+   the + on the line and tap Add a point.
+4. **Markers:** place two water stops in a row, then tap one on the map.
+   Rename it, attach a photo from the camera, and use Move on the map.
+5. **Switch apps:** add a marker and switch to another app straight away.
+   Come back: the marker is there, the drawing is where you left it, and
+   a computer shows the marker after a refresh.
+6. **Go back:** open a marker, change its name and swipe from the left
+   edge: the marker closes and the name is kept. Swipe again: it saves,
+   then the dashboard opens. In airplane mode it says the last changes
+   aren't saved and lets you stay.
+7. **Publish:** from the dashboard, tap Publish on the draft. The editor
+   opens on the publish step. Check the link, publish, and tap Share the
+   map.
+8. **Import:** in a new event, import a GPX file. There is one route, the
+   one from the file, with no empty Route 1 beside it.
+9. **Ask us:** send a question. It arrives at hello@hereday.io with the
+   event and where you were, and Reply goes to the address you signed in
+   with.
+   In airplane mode the sheet keeps the words and offers email.
+10. **Sign up:** a new account with email opens the New event window. No
+    email is sent while "Confirm email" is off in Supabase, so nothing
+    may promise one.
+
+Ask us needs the `editor-question` edge function deployed. Without it,
+every question falls back to a ready-written email in the organizer's own
+mail app.
 
 ---
 

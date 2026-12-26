@@ -643,6 +643,7 @@ Current function list (treat as source of truth for `verify_jwt`):
 | detach-payment-method | true | Uses _shared/billing.ts |
 | apply-promo | true | Uses _shared/billing.ts |
 | remove-promo | true | Uses _shared/billing.ts |
+| editor-question | true | Emails hello@hereday.io; uses _shared/db.ts, http.ts, report.ts |
 | stripe-webhook | **false** | Stripe sends signed requests, not JWT; uses _shared/billing.ts |
 
 ### 3. Frontend (Vercel via GitHub)

@@ -7,13 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import FormDialog, { FormDialogActions } from '@/components/FormDialog';
+import TouchDateField from '@/components/TouchDateField';
 import {
   Popover,
   PopoverContent,
@@ -23,6 +18,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { errorToast } from '@/lib/userFacingError';
 import { normalizeSlug, isUniqueViolation } from '@/lib/slug';
+import { isTouchScreen } from '@/lib/touchEditor';
 import { normalizeRegistrationUrl } from '@/lib/eventDetails';
 
 // A type alias rather than an interface: aliases get an implicit index
@@ -87,6 +83,7 @@ const EditEventDialog = ({ open, onOpenChange, event, onUpdated, isPro }: EditEv
   const [medicalLeadPhone, setMedicalLeadPhone] = useState('');
   const [nearestHospital, setNearestHospital] = useState('');
   const [saving, setSaving] = useState(false);
+  const [touch] = useState(isTouchScreen);
   const { toast } = useToast();
 
   // Published events lock the slug — once the organizer has shared the
@@ -201,35 +198,45 @@ const EditEventDialog = ({ open, onOpenChange, event, onUpdated, isPro }: EditEv
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="font-display">Edit Event</DialogTitle>
-          <DialogDescription>Update your event details.</DialogDescription>
-        </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4 pt-2">
-          <div className="space-y-2">
-            <Label htmlFor="edit-event-name">Event name *</Label>
-            <Input
-              id="edit-event-name"
-              placeholder="Spring Marathon 2026"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="edit-event-city">City</Label>
-            <Input
-              id="edit-event-city"
-              placeholder="San Francisco"
-              value={city}
-              onChange={(e) => setCity(e.target.value)}
-            />
-          </div>
-          <div className="grid grid-cols-3 gap-3">
-            <div className="space-y-2 col-span-2">
-              <Label>Event date</Label>
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Edit Event"
+      description="Update your event details."
+      hideDescriptionOnTouch
+    >
+      <form onSubmit={handleSubmit} className={touch ? 'space-y-4' : 'space-y-4 pt-2'}>
+        <div className="space-y-2">
+          <Label htmlFor="edit-event-name">Event name *</Label>
+          <Input
+            id="edit-event-name"
+            placeholder="Spring Marathon"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            required
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="edit-event-city">City</Label>
+          <Input
+            id="edit-event-city"
+            placeholder="San Francisco"
+            value={city}
+            onChange={(e) => setCity(e.target.value)}
+          />
+        </div>
+        <div className={cn('grid gap-3', touch ? 'grid-cols-2' : 'grid-cols-3')}>
+          <div className={cn('space-y-2', !touch && 'col-span-2')}>
+            <Label htmlFor={touch ? 'edit-event-date' : undefined}>Event date</Label>
+            {touch ? (
+              <TouchDateField
+                id="edit-event-date"
+                type="date"
+                value={date ? format(date, 'yyyy-MM-dd') : ''}
+                onChange={(v) => setDate(v ? new Date(`${v}T00:00:00`) : undefined)}
+                placeholder="Pick a date"
+              />
+            ) : (
               <Popover>
                 <PopoverTrigger asChild>
                   <Button
@@ -253,9 +260,13 @@ const EditEventDialog = ({ open, onOpenChange, event, onUpdated, isPro }: EditEv
                   />
                 </PopoverContent>
               </Popover>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="edit-start-time">Start time</Label>
+            )}
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="edit-start-time">Start time</Label>
+            {touch ? (
+              <TouchDateField id="edit-start-time" type="time" value={startTime} onChange={setStartTime} placeholder="Pick a time" />
+            ) : (
               <Input
                 id="edit-start-time"
                 type="time"
@@ -263,209 +274,206 @@ const EditEventDialog = ({ open, onOpenChange, event, onUpdated, isPro }: EditEv
                 onChange={(e) => setStartTime(e.target.value)}
                 placeholder="07:00"
               />
-            </div>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="edit-registration-url" className="flex items-center gap-1.5">
-              <Ticket className="h-3.5 w-3.5 text-muted-foreground" />
-              Registration link
-            </Label>
-            <Input
-              id="edit-registration-url"
-              type="text"
-              inputMode="url"
-              autoComplete="url"
-              placeholder="runsignup.com/your-race"
-              value={registrationUrl}
-              onChange={(e) => { setRegistrationUrl(e.target.value); setRegistrationUrlError(''); }}
-              onBlur={() => {
-                const r = normalizeRegistrationUrl(registrationUrl);
-                if ('error' in r) setRegistrationUrlError(r.error);
-                else setRegistrationUrl(r.value ?? '');
-              }}
-              aria-invalid={!!registrationUrlError}
-              aria-describedby="edit-registration-url-hint"
-            />
-            <p
-              id="edit-registration-url-hint"
-              className={cn('text-[11px] leading-snug', registrationUrlError ? 'text-destructive' : 'text-muted-foreground')}
-            >
-              {registrationUrlError || 'Optional. Adds a Register button to your public course map.'}
-            </p>
-          </div>
-
-          {/* Public URL slug — only editable while draft. Once the event
-              is published, this field becomes a read-only display so
-              the organizer never accidentally breaks a live share link. */}
-          <div className="space-y-2">
-            <Label htmlFor="edit-event-slug" className="flex items-center gap-1.5">
-              <LinkIcon className="h-3.5 w-3.5 text-muted-foreground" />
-              Public URL
-              {slugLocked && (
-                <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground bg-muted px-1.5 py-0.5 rounded-full ml-1">
-                  <Lock className="h-2.5 w-2.5" />
-                  Locked
-                </span>
-              )}
-            </Label>
-            <div className="flex items-center rounded-md border border-input bg-background focus-within:ring-1 focus-within:ring-ring overflow-hidden">
-              <span className="px-2.5 py-2 text-xs text-muted-foreground bg-muted/50 border-r border-border font-mono shrink-0">
-                /event/
-              </span>
-              <Input
-                id="edit-event-slug"
-                value={slug}
-                onChange={(e) => setSlug(e.target.value)}
-                placeholder="spring-marathon-2026"
-                disabled={slugLocked}
-                className="border-0 rounded-none focus-visible:ring-0 focus-visible:ring-offset-0 shadow-none font-mono text-xs"
-              />
-            </div>
-            <p className="text-[11px] text-muted-foreground leading-snug">
-              {slugLocked
-                ? 'URL is locked while live — unpublish to change it.'
-                : 'Customize your URL before publishing. Once live, changing it breaks any links you\'ve shared.'}
-            </p>
-          </div>
-
-          {/* Live Tracking Window — hidden while live tracking is paused (see featureFlags). */}
-          {LIVE_TRACKING_ENABLED && (
-          <div className="space-y-2 rounded-lg border border-border bg-secondary/30 p-3">
-            <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-              <Radio className="h-3.5 w-3.5 text-primary" />
-              Live Tracking Window
-            </div>
-            {isPro ? (
-              <>
-                <p className="text-xs text-muted-foreground leading-snug">
-                  Runners can only share their GPS location within this window.
-                </p>
-                {suggestTrackingWindow && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTrackingStart(suggestTrackingWindow.start);
-                      setTrackingEnd(suggestTrackingWindow.end);
-                    }}
-                    className="text-xs text-primary font-medium hover:underline"
-                  >
-                    Auto-fill: event day 5 AM – 11 PM
-                  </button>
-                )}
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="space-y-1">
-                    <Label htmlFor="tracking-start" className="text-xs">Opens</Label>
-                    <Input
-                      id="tracking-start"
-                      type="datetime-local"
-                      value={trackingStart}
-                      onChange={(e) => setTrackingStart(e.target.value)}
-                      className="text-xs"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="tracking-end" className="text-xs">Closes</Label>
-                    <Input
-                      id="tracking-end"
-                      type="datetime-local"
-                      value={trackingEnd}
-                      onChange={(e) => setTrackingEnd(e.target.value)}
-                      className="text-xs"
-                    />
-                  </div>
-                </div>
-              </>
-            ) : (
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-xs text-muted-foreground leading-snug">
-                  Let spectators watch runners move along the course in real time.
-                </p>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="shrink-0 text-xs border-primary text-primary hover:bg-primary/10"
-                  onClick={() => window.open('/#pricing', '_blank')}
-                >
-                  Unlock Pro
-                </Button>
-              </div>
             )}
           </div>
-          )}
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="edit-registration-url" className="flex items-center gap-1.5">
+            <Ticket className="h-3.5 w-3.5 text-muted-foreground" />
+            Registration link
+          </Label>
+          <Input
+            id="edit-registration-url"
+            type="text"
+            inputMode="url"
+            autoComplete="url"
+            placeholder="runsignup.com/your-race"
+            value={registrationUrl}
+            onChange={(e) => { setRegistrationUrl(e.target.value); setRegistrationUrlError(''); }}
+            onBlur={() => {
+              const r = normalizeRegistrationUrl(registrationUrl);
+              if ('error' in r) setRegistrationUrlError(r.error);
+              else setRegistrationUrl(r.value ?? '');
+            }}
+            aria-invalid={!!registrationUrlError}
+            aria-describedby="edit-registration-url-hint"
+          />
+          <p
+            id="edit-registration-url-hint"
+            className={cn('text-[11px] leading-snug', registrationUrlError ? 'text-destructive' : 'text-muted-foreground')}
+          >
+            {registrationUrlError || 'Optional. Adds a Register button to your public course map.'}
+          </p>
+        </div>
 
-          {/* Race-Day Contacts — printed on the checklist PDF. Collapsible
-              because most organizers won't fill this in until close to
-              race day, and the dialog is already long. */}
-          <details className="rounded-lg border border-border bg-secondary/30 p-3 group">
-            <summary className="flex items-center gap-2 text-sm font-semibold text-foreground cursor-pointer list-none [&::-webkit-details-marker]:hidden">
-              <Phone className="h-3.5 w-3.5 text-primary" />
-              Race-Day Contacts
-              <span className="ml-auto text-xs text-muted-foreground font-normal group-open:hidden">Click to expand</span>
-            </summary>
-            <div className="space-y-3 mt-3">
+        {/* Public URL slug — only editable while draft. Once the event
+            is published, this field becomes a read-only display so
+            the organizer never accidentally breaks a live share link. */}
+        <div className="space-y-2">
+          <Label htmlFor="edit-event-slug" className="flex items-center gap-1.5">
+            <LinkIcon className="h-3.5 w-3.5 text-muted-foreground" />
+            Public URL
+            {slugLocked && (
+              <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground bg-muted px-1.5 py-0.5 rounded-full ml-1">
+                <Lock className="h-2.5 w-2.5" />
+                Locked
+              </span>
+            )}
+          </Label>
+          <div className="flex items-center rounded-md border border-input bg-background focus-within:ring-1 focus-within:ring-ring overflow-hidden">
+            <span className="px-2.5 py-2 text-xs text-muted-foreground bg-muted/50 border-r border-border font-mono shrink-0">
+              /event/
+            </span>
+            <Input
+              id="edit-event-slug"
+              value={slug}
+              onChange={(e) => setSlug(e.target.value)}
+              placeholder="spring-marathon"
+              disabled={slugLocked}
+              className="border-0 rounded-none focus-visible:ring-0 focus-visible:ring-offset-0 shadow-none font-mono text-xs"
+            />
+          </div>
+          <p className="text-[11px] text-muted-foreground leading-snug">
+            {slugLocked
+              ? 'URL is locked while live — unpublish to change it.'
+              : 'Customize your URL before publishing. Once live, changing it breaks any links you\'ve shared.'}
+          </p>
+        </div>
+
+        {/* Live Tracking Window — hidden while live tracking is paused (see featureFlags). */}
+        {LIVE_TRACKING_ENABLED && (
+        <div className="space-y-2 rounded-lg border border-border bg-secondary/30 p-3">
+          <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+            <Radio className="h-3.5 w-3.5 text-primary" />
+            Live Tracking Window
+          </div>
+          {isPro ? (
+            <>
               <p className="text-xs text-muted-foreground leading-snug">
-                These appear on the printed race-day checklist. Fill them in before race day so
-                volunteers know who to call.
+                Runners can only share their GPS location within this window.
               </p>
-              <div className="grid grid-cols-2 gap-3">
+              {suggestTrackingWindow && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTrackingStart(suggestTrackingWindow.start);
+                    setTrackingEnd(suggestTrackingWindow.end);
+                  }}
+                  className="text-xs text-primary font-medium hover:underline"
+                >
+                  Auto-fill: event day 5 AM – 11 PM
+                </button>
+              )}
+              <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
-                  <Label htmlFor="ec-rd-phone" className="text-xs">Race director phone</Label>
+                  <Label htmlFor="tracking-start" className="text-xs">Opens</Label>
                   <Input
-                    id="ec-rd-phone"
-                    type="tel"
-                    value={raceDirectorPhone}
-                    onChange={(e) => setRaceDirectorPhone(e.target.value)}
-                    placeholder="(555) 123-4567"
+                    id="tracking-start"
+                    type="datetime-local"
+                    value={trackingStart}
+                    onChange={(e) => setTrackingStart(e.target.value)}
                     className="text-xs"
                   />
                 </div>
                 <div className="space-y-1">
-                  <Label htmlFor="ec-med-name" className="text-xs">Medical lead name</Label>
+                  <Label htmlFor="tracking-end" className="text-xs">Closes</Label>
                   <Input
-                    id="ec-med-name"
-                    value={medicalLeadName}
-                    onChange={(e) => setMedicalLeadName(e.target.value)}
-                    placeholder="Dr. Smith"
-                    className="text-xs"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="ec-med-phone" className="text-xs">Medical lead phone</Label>
-                  <Input
-                    id="ec-med-phone"
-                    type="tel"
-                    value={medicalLeadPhone}
-                    onChange={(e) => setMedicalLeadPhone(e.target.value)}
-                    placeholder="(555) 987-6543"
-                    className="text-xs"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="ec-hospital" className="text-xs">Nearest hospital</Label>
-                  <Input
-                    id="ec-hospital"
-                    value={nearestHospital}
-                    onChange={(e) => setNearestHospital(e.target.value)}
-                    placeholder="City General — 2 miles east"
+                    id="tracking-end"
+                    type="datetime-local"
+                    value={trackingEnd}
+                    onChange={(e) => setTrackingEnd(e.target.value)}
                     className="text-xs"
                   />
                 </div>
               </div>
+            </>
+          ) : (
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-xs text-muted-foreground leading-snug">
+                Let spectators watch runners move along the course in real time.
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="shrink-0 text-xs border-primary text-primary hover:bg-primary/10"
+                onClick={() => window.open('/#pricing', '_blank')}
+              >
+                Unlock Pro
+              </Button>
             </div>
-          </details>
+          )}
+        </div>
+        )}
 
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={saving || !name.trim()}>
-              {saving ? 'Saving…' : 'Save Changes'}
-            </Button>
+        {/* Race-Day Contacts — printed on the checklist PDF. Collapsible
+            because most organizers won't fill this in until close to
+            race day, and the dialog is already long. */}
+        <details className="rounded-lg border border-border bg-secondary/30 p-3 group">
+          <summary className="flex items-center gap-2 text-sm font-semibold text-foreground cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+            <Phone className="h-3.5 w-3.5 text-primary" />
+            Race-Day Contacts
+            <span className="ml-auto text-xs text-muted-foreground font-normal group-open:hidden">{touch ? 'Show' : 'Click to expand'}</span>
+          </summary>
+          <div className="space-y-3 mt-3">
+            <p className="text-xs text-muted-foreground leading-snug">
+              These appear on the printed race-day checklist. Fill them in before race day so
+              volunteers know who to call.
+            </p>
+            <div className={cn('grid gap-3', touch ? 'grid-cols-1' : 'grid-cols-2')}>
+              <div className="space-y-1">
+                <Label htmlFor="ec-rd-phone" className="text-xs">Race director phone</Label>
+                <Input
+                  id="ec-rd-phone"
+                  type="tel"
+                  value={raceDirectorPhone}
+                  onChange={(e) => setRaceDirectorPhone(e.target.value)}
+                  placeholder="(555) 123-4567"
+                  className="text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="ec-med-name" className="text-xs">Medical lead name</Label>
+                <Input
+                  id="ec-med-name"
+                  value={medicalLeadName}
+                  onChange={(e) => setMedicalLeadName(e.target.value)}
+                  placeholder="Dr. Smith"
+                  className="text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="ec-med-phone" className="text-xs">Medical lead phone</Label>
+                <Input
+                  id="ec-med-phone"
+                  type="tel"
+                  value={medicalLeadPhone}
+                  onChange={(e) => setMedicalLeadPhone(e.target.value)}
+                  placeholder="(555) 987-6543"
+                  className="text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="ec-hospital" className="text-xs">Nearest hospital</Label>
+                <Input
+                  id="ec-hospital"
+                  value={nearestHospital}
+                  onChange={(e) => setNearestHospital(e.target.value)}
+                  placeholder="City General — 2 miles east"
+                  className="text-xs"
+                />
+              </div>
+            </div>
           </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+        </details>
+
+        <FormDialogActions onCancel={() => onOpenChange(false)}>
+          <Button type="submit" disabled={saving || !name.trim()}>
+            {saving ? 'Saving…' : 'Save Changes'}
+          </Button>
+        </FormDialogActions>
+      </form>
+    </FormDialog>
   );
 };
 

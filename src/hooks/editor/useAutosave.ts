@@ -6,8 +6,9 @@ import { errorToast } from '@/lib/userFacingError';
 import type { EventRoute, RoutePoi } from '@/types/mapEditor';
 
 /**
- * Saves the event ~2s after the last edit, retries a failed save three
- * times, and warns before closing the tab with unsaved changes.
+ * Saves the event ~2s after the last edit and when the editor closes,
+ * retries a failed save three times, and warns before closing the tab with
+ * unsaved changes.
  */
 export function useAutosave({
   eventId, eventName, city, eventDate, routes, pois, scoutedPois,
@@ -43,6 +44,11 @@ export function useAutosave({
   const countdownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
   const isDirtyRef = useRef(false);
+  /** Counts edits, so a save can tell whether one landed while it ran. */
+  const editCountRef = useRef(0);
+  /** The save on its way, so the next one can wait its turn. */
+  const inFlightRef = useRef<Promise<unknown> | null>(null);
+  const unmountedRef = useRef(false);
 
   // Clear any pending retry timers. Called on successful save, on
   // fresh user edits (so a dirty state restarts the clock), and on
@@ -59,8 +65,8 @@ export function useAutosave({
     setRetryCountdown(null);
   }, []);
 
-  const handleSave = useCallback(async (opts: { silent?: boolean } = {}) => {
-    if (!eventId) return;
+  const save = useCallback(async (opts: { silent?: boolean }, editsAtStart: number): Promise<boolean> => {
+    if (!eventId) return false;
     // A manual click (non-silent) should cancel any pending auto-retry
     // — the user has decided to try now, not in 6s. Silent autosaves
     // triggered by the retry logic itself obviously must not wipe
@@ -107,9 +113,15 @@ export function useAutosave({
         variant: 'destructive',
       });
       setIsSaving(false);
-      return;
+      return false;
     }
 
+    if (error && unmountedRef.current) {
+      // The editor is gone, and so are the edits. No retries: they could
+      // land on top of newer ones if the event has been opened again.
+      toast(errorToast(error, { action: 'save your last changes', logLabel: 'RouteEditor save on leaving' }));
+      return false;
+    }
     if (error) {
       setSaveState('error');
       if (!opts.silent) {
@@ -141,7 +153,7 @@ export function useAutosave({
           }
           setRetryCountdown(null);
           // Retry is always silent — we don't want a parade of toasts.
-          handleSave({ silent: true });
+          void handleSaveRef.current({ silent: true });
         }, delaySec * 1000);
       } else {
         // Out of automatic retries. Clear the countdown so the chip
@@ -149,10 +161,14 @@ export function useAutosave({
         setRetryCountdown(null);
       }
     } else {
-      isDirtyRef.current = false;
+      // An edit made while this save was on its way isn't in it. Stay dirty
+      // so the debounce below saves again; calling it saved would drop that
+      // edit for good if it was the last one.
+      const editedMeanwhile = editCountRef.current !== editsAtStart;
+      isDirtyRef.current = editedMeanwhile;
       retryAttemptRef.current = 0;
       clearRetryTimers();
-      setSaveState('saved');
+      setSaveState(editedMeanwhile ? 'dirty' : 'saved');
       setLastSavedAt(Date.now());
       if (!opts.silent) {
         toast({ title: 'Event saved' });
@@ -160,7 +176,33 @@ export function useAutosave({
       }
     }
     setIsSaving(false);
+    return !error;
   }, [eventId, eventName, city, eventDate, routes, pois, scoutedPois, logoUrl, brandingStyle, trackingStart, trackingEnd, toast, materializePoiImages, clearRetryTimers, setStatusText]);
+
+  /** Resolves true once everything edited before the call is stored. Saves
+   *  go one at a time: on a slow connection two at once can arrive in the
+   *  wrong order, and the older one would win. `now` skips the queue, for a
+   *  phone about to freeze the page. */
+  const handleSave = useCallback(async (opts: { silent?: boolean; now?: boolean } = {}): Promise<boolean> => {
+    const before = opts.now ? null : inFlightRef.current;
+    const editsAtStart = editCountRef.current;
+    const run = (async () => {
+      if (before) {
+        await before.catch(() => {});
+        // The one ahead already took everything with it.
+        if (opts.silent && !isDirtyRef.current) return true;
+      }
+      return save(opts, editsAtStart);
+    })();
+    inFlightRef.current = run;
+    try {
+      return await run;
+    } finally {
+      if (inFlightRef.current === run) inFlightRef.current = null;
+    }
+  }, [save]);
+  const handleSaveRef = useRef(handleSave);
+  handleSaveRef.current = handleSave;
 
   // ── Autosave ───────────────────────────────────────────────────────────
   // Mark dirty whenever editable state changes. The initialLoadCompleteRef
@@ -168,6 +210,7 @@ export function useAutosave({
   useEffect(() => {
     if (!initialLoadCompleteRef.current) return;
     isDirtyRef.current = true;
+    editCountRef.current += 1;
     setSaveState('dirty');
     // A fresh edit means whatever retry was queued is stale — the
     // retry would have sent old state. Reset the attempt counter so
@@ -189,6 +232,33 @@ export function useAutosave({
     }, 2000);
     return () => clearTimeout(timer);
   }, [saveState, eventId, handleSave]);
+
+  // Phones freeze a page the moment you switch apps or lock the screen, so
+  // the 2s debounce may never fire. Save on the way out, and again when a
+  // lost connection comes back.
+  useEffect(() => {
+    const saveNow = () => { if (isDirtyRef.current) void handleSaveRef.current({ silent: true, now: true }); };
+    const onVisibility = () => { if (document.visibilityState === 'hidden') saveNow(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('online', saveNow);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('online', saveNow);
+    };
+  }, []);
+
+  // Leaving for another page of the site inside the 2s debounce used to drop
+  // the last edit: no tab closes, so nothing above notices.
+  const saveStateRef = useRef(saveState);
+  saveStateRef.current = saveState;
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+      // After a failed save they've been told, and chose to go.
+      if (isDirtyRef.current && saveStateRef.current !== 'error') void handleSaveRef.current({ silent: true });
+    };
+  }, []);
 
   // beforeunload guard: only if there are truly-pending changes.
   useEffect(() => {
