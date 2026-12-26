@@ -4,7 +4,7 @@ import { FREE_LIMITS, PRO_PRICE } from '@/lib/plans';
 import { useSeoMeta } from '@/hooks/useSeoMeta';
 import { JsonLd } from '@/components/JsonLd';
 
-const LAST_UPDATED = 'April 17, 2026';
+const LAST_UPDATED = 'December 26, 2026';
 
 /* ------------------------------------------------------------------ */
 /*  FAQ data                                                           */
@@ -32,11 +32,12 @@ const generalFaqs: FaqItem[] = [
   {
     q: 'Do I need to download anything?',
     aText:
-      "No. Hereday is entirely web-based — the editor, the public page, and the volunteer tools all work in a browser. Participants and spectators don't need to install anything either.",
+      "No. Hereday is entirely web-based — the editor, the public page, and the volunteer tools all work in a browser, on a phone or a computer. Participants and spectators don't need to install anything either.",
     a: (
       <p>
         No. Hereday is entirely web-based — the editor, the public page, and the volunteer tools all
-        work in a browser. Participants and spectators don't need to install anything either.
+        work in a browser, on a phone or a computer. Participants and spectators don't need to
+        install anything either.
       </p>
     ),
   },
@@ -169,10 +170,10 @@ const courseAndMapFaqs: FaqItem[] = [
   {
     q: 'Do routes snap to roads automatically?',
     aText:
-      'Yes. When you click to place waypoints, Hereday uses Mapbox turn-by-turn routing to snap them to real roads. The resulting route follows actual streets and trails that your runners will be on.',
+      'Yes. As you place points along the course, Hereday uses Mapbox turn-by-turn routing to snap them to real roads. The resulting route follows actual streets and trails that your runners will be on.',
     a: (
       <p>
-        Yes. When you click to place waypoints, Hereday uses Mapbox turn-by-turn routing to
+        Yes. As you place points along the course, Hereday uses Mapbox turn-by-turn routing to
         snap them to real roads. The resulting route follows actual streets and trails that your
         runners will be on.
       </p>

@@ -46,7 +46,7 @@ const features = [
     icon: MapPinned,
     title: 'Markers',
     description:
-      'Drop water stations, parking, aid, and start/finish in a click. They cluster when zoomed out so your map stays clean.',
+      'Put water stations, parking, aid, and start/finish right where they belong. They cluster when zoomed out so your map stays clean.',
   },
   {
     icon: Users,
@@ -64,7 +64,7 @@ const features = [
     icon: Globe,
     title: 'Instant public pages',
     description:
-      'One click publishes a polished map page that works on any phone, with no app to install.',
+      'Publish once and get a polished map page that works on any phone, with no app to install.',
   },
   {
     icon: Palette,
@@ -133,13 +133,13 @@ const steps = [
     number: '01',
     title: 'Name it',
     description:
-      "Name your event and you're straight into the editor. No templates, no setup.",
+      "Name your event and you're straight into the editor, on your phone or your computer. No templates, no setup.",
   },
   {
     number: '02',
     title: 'Draw the course',
     description:
-      'Click to place points along the course. They snap to roads automatically. Drop water stations, parking and other markers along the way.',
+      'Place points along the course and the line follows the roads automatically. Drop water stations, parking and other markers along the way.',
   },
   {
     number: '03',
@@ -359,8 +359,8 @@ const Index = () => {
             >
               Start for free <ArrowRight className="h-4 w-4" />
             </Link>
-            {/* A real, never-expiring sample beats a screenshot. New tab:
-                the public map has no way back to this page. */}
+            {/* A real, never-expiring sample beats a screenshot. New tab,
+                so this page is still there when they've looked around. */}
             <a
               href={SAMPLE_EVENT_PATH}
               target="_blank"
@@ -459,7 +459,7 @@ const Index = () => {
               className="inline-flex items-center gap-1.5 font-semibold hover:underline"
               style={{ marginTop: 16, fontSize: 14, color: 'var(--ed-primary)' }}
             >
-              Try the live sample map on your phone <ArrowRight className="h-3.5 w-3.5" />
+              Try the live sample map <ArrowRight className="h-3.5 w-3.5" />
             </a>
           </div>
         </div>

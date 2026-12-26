@@ -1,4 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { ReactNode } from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { SAMPLE_EVENT_ID } from '@/lib/sampleEvent';
 import type { EventRoute, RoutePoi } from '@/types/mapEditor';
@@ -75,7 +77,9 @@ vi.mock('@/hooks/useMapboxToken', () => ({ useMapboxToken: () => ({ token: 'pk.t
 vi.mock('@/hooks/usePoiStatuses', () => ({ usePoiStatuses: () => ({ statuses: new Map(), loadError: null, hasLoaded: true, isLive: true, retry: async () => {} }) }));
 vi.mock('@/hooks/useTrackingSubscription', () => ({ useTrackingSubscription: () => ({ runners: new Map() }) }));
 vi.mock('@/lib/analytics', () => ({ logEvent: vi.fn() }));
-vi.mock('@/components/map/MapBottomSheet', () => ({ default: () => null }));
+vi.mock('@/components/map/MapBottomSheet', () => ({ default: ({ badge }: { badge?: ReactNode }) => badge ?? null }));
+const auth = vi.hoisted(() => ({ session: null as object | null }));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => auth }));
 vi.mock('@/components/public/SubscribeButton', () => ({ default: () => <button>Get event updates</button> }));
 vi.mock('@/components/public/PublicShareButton', () => ({ default: () => null }));
 
@@ -161,10 +165,35 @@ describe('PublicEventView', () => {
 });
 
 describe('PublicEventView on the sample event', () => {
+  const sample = { ...event, id: SAMPLE_EVENT_ID, is_pro: true };
+  const show = (e: typeof event) => render(
+    <MemoryRouter><PublicEventView event={e} mode="runner" onSwitchMode={() => {}} /></MemoryRouter>
+  );
+  const makeYourOwn = () => screen.queryByRole('link', { name: 'Make your own map' });
+  afterEach(() => { auth.session = null; });
+
   it("hides Get updates on Hereday's sample (its race doesn't exist)", () => {
-    const { rerender } = render(<PublicEventView event={event} mode="runner" onSwitchMode={() => {}} />);
-    expect(screen.getByRole('button', { name: /get event updates/i })).toBeTruthy();
-    rerender(<PublicEventView event={{ ...event, id: SAMPLE_EVENT_ID }} mode="runner" onSwitchMode={() => {}} />);
+    show(event).unmount();
+    show(sample);
     expect(screen.queryByRole('button', { name: /get event updates/i })).toBeNull();
+  });
+
+  it('leads visitors from the sample to sign up', () => {
+    show(sample);
+    expect(makeYourOwn()?.getAttribute('href')).toBe('/signup');
+  });
+
+  it('takes someone signed in to their events instead', () => {
+    auth.session = {};
+    show(sample);
+    expect(makeYourOwn()?.getAttribute('href')).toBe('/dashboard?new=1');
+  });
+
+  it("never shows on an organizer's own map", () => {
+    show(event).unmount();
+    expect(makeYourOwn()).toBeNull();
+    show({ ...event, is_pro: true });
+    expect(makeYourOwn()).toBeNull();
+    expect(screen.getByRole('button', { name: /get event updates/i })).toBeTruthy();
   });
 });

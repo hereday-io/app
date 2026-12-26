@@ -26,7 +26,7 @@ const gettingStartedArticleSchema = {
     'Step-by-step guide to creating your first event map with Hereday — from signup to a live shareable race-day page in under five minutes.',
   image: 'https://hereday.io/og-default.png',
   datePublished: '2026-04-17',
-  dateModified: '2026-04-17',
+  dateModified: '2026-12-26',
   author: {
     '@type': 'Organization',
     name: 'Hereday',

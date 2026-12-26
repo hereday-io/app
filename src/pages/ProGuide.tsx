@@ -58,7 +58,7 @@ const ProGuide = () => {
               <li><strong>Live marker statuses</strong>: every water station and aid station, as your volunteers report it</li>
               <li><strong>Volunteer roster</strong>: which volunteers are active and which have gone idle</li>
               <li><strong>Activity feed</strong>: status changes, new subscribers and scouted markers as they happen</li>
-              <li><strong>Scout review</strong>: volunteers can suggest markers from the course; you accept them onto the map with one click</li>
+              <li><strong>Scout review</strong>: volunteers can suggest markers from the course; you accept the good ones onto the map</li>
               <li><strong>Analytics and sponsors</strong>: page views over time, QR shares, and impressions and clicks for each sponsor, which are numbers worth sending your sponsors after the race</li>
               <li><strong>Subscriber tracking</strong>: who signed up for updates from your event page</li>
             </ul>

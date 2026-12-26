@@ -185,6 +185,31 @@ mail app.
 
 ---
 
+## Visitors from an ad
+
+Instagram, Facebook, Messenger and Threads open links in a browser of their
+own, where Google refuses to sign anyone in. [inAppBrowser](src/lib/inAppBrowser.ts)
+recognizes them. How each app hands a page to the real browser is
+undocumented and changes, so check it on a real phone after app updates and
+before spending on ads.
+
+1. **Get inside:** send yourself the `/signup` link in an Instagram or
+   Facebook message and tap it.
+2. **Google:** tap Continue with Google. The app may ask to leave. Safari or
+   Chrome opens and goes on to Google's account picker by itself. Back from
+   there shows sign up and stays put.
+3. **By hand:** if nothing opened, the page shows the way through the app's
+   ⋯ menu and a Copy link button. The copied link goes on to Google too.
+4. **Email:** create an account without leaving the app. The New event
+   window opens.
+5. **Sample map:** from the homepage, open the sample. Make your own map
+   leads to sign up, or to the dashboard for someone signed in. An
+   organizer's own map never shows it.
+6. **Ordinary browsers:** in Safari and Chrome, Continue with Google goes
+   straight to Google, with nothing about apps on the page.
+
+---
+
 ## Live tracking (Pro feature)
 
 Existing. Flows live in the tracking section of
