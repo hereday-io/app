@@ -91,6 +91,15 @@
   }
 }
 
+/* An iPhone or iPad zooms the whole page in when a field's text is under
+   16px, and leaves it zoomed. !important because the small sizes are
+   utilities on the fields themselves. */
+@media (pointer: coarse) {
+  input, textarea, select {
+    font-size: 16px !important;
+  }
+}
+
 /* Safe-area inset utilities for notch / Dynamic Island / home indicator */
 @layer utilities {
   .pt-safe {

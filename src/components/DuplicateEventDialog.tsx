@@ -6,13 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import FormDialog, { FormDialogActions } from '@/components/FormDialog';
+import TouchDateField from '@/components/TouchDateField';
 import {
   Popover,
   PopoverContent,
@@ -21,6 +16,7 @@ import {
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { errorToast } from '@/lib/userFacingError';
+import { isTouchScreen } from '@/lib/touchEditor';
 import { normalizeSlug, isUniqueViolation, withRandomTail } from '@/lib/slug';
 
 interface SourceEvent {
@@ -54,6 +50,7 @@ const DuplicateEventDialog = ({ open, onOpenChange, event, userId, onCreated }: 
     return addYears(new Date(event.event_date + 'T00:00:00'), 1);
   });
   const [saving, setSaving] = useState(false);
+  const [touch] = useState(isTouchScreen);
   const { toast } = useToast();
 
   const handleDuplicate = async () => {
@@ -109,32 +106,36 @@ const DuplicateEventDialog = ({ open, onOpenChange, event, userId, onCreated }: 
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="font-display flex items-center gap-2">
-            <Copy className="h-4 w-4 text-primary" />
-            Duplicate Event
-          </DialogTitle>
-          <DialogDescription>
-            Creates a new draft with the same route and markers as <strong>{event.name}</strong>.
-          </DialogDescription>
-        </DialogHeader>
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Duplicate Event"
+      icon={<Copy className="h-4 w-4 text-primary" />}
+      description={<>Creates a new draft with the same route and markers as <strong>{event.name}</strong>.</>}
+    >
+      <div className="space-y-4 pt-2">
+        <div className="space-y-2">
+          <Label htmlFor="dup-name">New event name</Label>
+          <Input
+            id="dup-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Turkey Trot"
+            autoFocus={!touch}
+          />
+        </div>
 
-        <div className="space-y-4 pt-2">
-          <div className="space-y-2">
-            <Label htmlFor="dup-name">New event name</Label>
-            <Input
-              id="dup-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Turkey Trot 2026"
-              autoFocus
+        <div className="space-y-2">
+          <Label htmlFor={touch ? 'dup-date' : undefined}>Event date</Label>
+          {touch ? (
+            <TouchDateField
+              id="dup-date"
+              type="date"
+              value={date ? format(date, 'yyyy-MM-dd') : ''}
+              onChange={(v) => setDate(v ? new Date(`${v}T00:00:00`) : undefined)}
+              placeholder="Pick a date"
             />
-          </div>
-
-          <div className="space-y-2">
-            <Label>Event date</Label>
+          ) : (
             <Popover>
               <PopoverTrigger asChild>
                 <Button
@@ -155,23 +156,20 @@ const DuplicateEventDialog = ({ open, onOpenChange, event, userId, onCreated }: 
                 />
               </PopoverContent>
             </Popover>
-          </div>
-
-          <p className="text-xs text-muted-foreground bg-secondary/60 rounded-lg px-3 py-2">
-            The city, route, and all markers will be copied. You can make changes in the editor.
-          </p>
-
-          <div className="flex justify-end gap-2 pt-1">
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button onClick={handleDuplicate} disabled={saving || !name.trim()}>
-              {saving ? 'Duplicating…' : 'Duplicate & Edit'}
-            </Button>
-          </div>
+          )}
         </div>
-      </DialogContent>
-    </Dialog>
+
+        <p className="text-xs text-muted-foreground bg-secondary/60 rounded-lg px-3 py-2">
+          The city, route, and all markers will be copied. You can make changes in the editor.
+        </p>
+
+        <FormDialogActions onCancel={() => onOpenChange(false)}>
+          <Button onClick={handleDuplicate} disabled={saving || !name.trim()}>
+            {saving ? 'Duplicating…' : 'Duplicate & Edit'}
+          </Button>
+        </FormDialogActions>
+      </div>
+    </FormDialog>
   );
 };
 

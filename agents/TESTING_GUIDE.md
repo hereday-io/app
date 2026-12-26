@@ -146,6 +146,10 @@ Browser emulation covers the logic but not a thumb, the keyboard or the
 phone's own map drawing, so run this on a real phone before shipping
 changes to it. Use a draft event.
 
+0. **Create:** tap New event. The form fills the screen and the keyboard
+   stays down until you tap a field. Pick a date and a time: both boxes
+   stay inside the screen and show what you picked. Edit details and
+   Duplicate use the same window.
 1. **Start:** tap Find it, search for a park, tap Start here.
 2. **Draw:** move the map to each turn and tap Add point. The line follows
    the roads. Undo takes the last point off. Near the start the button

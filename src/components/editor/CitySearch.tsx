@@ -8,13 +8,14 @@ interface CityResult {
 }
 
 interface CitySearchProps {
+  id?: string;
   value: string;
   onChange: (city: string, center: [number, number] | null) => void;
   token: string;
   placeholder?: string;
 }
 
-const CitySearch = ({ value, onChange, token, placeholder = 'San Francisco' }: CitySearchProps) => {
+const CitySearch = ({ id, value, onChange, token, placeholder = 'San Francisco' }: CitySearchProps) => {
   const [results, setResults] = useState<CityResult[]>([]);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -94,6 +95,8 @@ const CitySearch = ({ value, onChange, token, placeholder = 'San Francisco' }: C
     <div ref={containerRef} className="relative">
       <div className="relative">
         <Input
+          id={id}
+          autoComplete="off"
           value={value}
           onChange={(e) => handleInput(e.target.value)}
           onKeyDown={handleKeyDown}
@@ -112,7 +115,7 @@ const CitySearch = ({ value, onChange, token, placeholder = 'San Francisco' }: C
               // suggestion click submits the form.
               type="button"
               onClick={() => handleSelect(r)}
-              className={`w-full text-left px-3 py-2 text-sm transition-colors border-b border-border last:border-0 truncate ${
+              className={`w-full text-left px-3 py-2 text-sm transition-colors [@media(pointer:coarse)]:py-3 border-b border-border last:border-0 truncate ${
                 i === activeIndex ? 'bg-muted text-foreground' : 'hover:bg-muted'
               }`}
             >

@@ -1,12 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { MailPlus, Send, AlertTriangle, Eye, Edit, Users, Megaphone, Clock } from 'lucide-react';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import FormDialog from '@/components/FormDialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -203,190 +197,185 @@ const SendUpdateDialog = ({ open, onOpenChange, eventId, eventName }: SendUpdate
   }, [eventId, toSubscribers, toVolunteers, subject, body, totalRecipients, toast, onOpenChange]);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="font-display flex items-center gap-2">
-            <MailPlus className="h-4 w-4 text-primary" /> Send update
-          </DialogTitle>
-          <DialogDescription>
-            Email your subscribers and volunteers for <strong>{eventName}</strong>. Sends are
-            rate-limited to one per event per 24 hours.
-          </DialogDescription>
-        </DialogHeader>
-
-        {rateLimitedUntil && (
-          <div className="rounded-md border border-amber-300/50 bg-amber-50 dark:bg-amber-950/20 dark:border-amber-600/30 px-3 py-2 flex items-start gap-2 text-sm text-amber-900 dark:text-amber-200">
-            <Clock className="h-4 w-4 mt-0.5 shrink-0" />
-            <div>
-              <div className="font-medium">You've already sent for this event today.</div>
-              <div className="text-xs mt-0.5">
-                Next send eligible at {new Date(rateLimitedUntil).toLocaleString(undefined, {
-                  weekday: 'short', hour: 'numeric', minute: '2-digit',
-                })}.
-              </div>
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Send update"
+      icon={<MailPlus className="h-4 w-4 text-primary" />}
+      description={<>Email your subscribers and volunteers for <strong>{eventName}</strong>. Sends are rate-limited to one per event per 24 hours.</>}
+      className="sm:max-w-xl max-h-[90vh] overflow-y-auto"
+    >
+      {rateLimitedUntil && (
+        <div className="rounded-md border border-amber-300/50 bg-amber-50 dark:bg-amber-950/20 dark:border-amber-600/30 px-3 py-2 flex items-start gap-2 text-sm text-amber-900 dark:text-amber-200">
+          <Clock className="h-4 w-4 mt-0.5 shrink-0" />
+          <div>
+            <div className="font-medium">You've already sent for this event today.</div>
+            <div className="text-xs mt-0.5">
+              Next send eligible at {new Date(rateLimitedUntil).toLocaleString(undefined, {
+                weekday: 'short', hour: 'numeric', minute: '2-digit',
+              })}.
             </div>
           </div>
-        )}
+        </div>
+      )}
 
-        {step === 'compose' ? (
-          <div className="space-y-4">
-            {/* Audience */}
-            <div className="space-y-2">
-              <Label className="flex items-center gap-2 text-xs uppercase tracking-wider text-muted-foreground">
-                <Users className="h-3.5 w-3.5" /> Audience
-              </Label>
-              <div className="grid grid-cols-2 gap-2">
-                <AudienceCard
-                  label="Subscribers"
-                  description="People who opted in from your public event page"
-                  count={subscriberCount}
-                  checked={toSubscribers}
-                  onToggle={() => setToSubscribers((v) => !v)}
-                />
-                <AudienceCard
-                  label="Volunteers"
-                  description="Roster members with an email address on file"
-                  count={volunteerCount}
-                  checked={toVolunteers}
-                  onToggle={() => setToVolunteers((v) => !v)}
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="update-subject">Subject</Label>
-              <Input
-                id="update-subject"
-                placeholder="Course change for tomorrow's race"
-                value={subject}
-                onChange={(e) => setSubject(e.target.value)}
-                maxLength={SUBJECT_MAX}
+      {step === 'compose' ? (
+        <div className="space-y-4">
+          {/* Audience */}
+          <div className="space-y-2">
+            <Label className="flex items-center gap-2 text-xs uppercase tracking-wider text-muted-foreground">
+              <Users className="h-3.5 w-3.5" /> Audience
+            </Label>
+            <div className="grid grid-cols-2 gap-2">
+              <AudienceCard
+                label="Subscribers"
+                description="People who opted in from your public event page"
+                count={subscriberCount}
+                checked={toSubscribers}
+                onToggle={() => setToSubscribers((v) => !v)}
               />
-              <p className="text-[11px] text-muted-foreground text-right">
-                {subject.length}/{SUBJECT_MAX}
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="update-body">Message</Label>
-                <span className="text-[11px] text-muted-foreground">
-                  Supports **bold** and [links](https://…)
-                </span>
-              </div>
-              <Textarea
-                id="update-body"
-                placeholder={`Hi everyone,\n\nQuick update about Saturday's race...`}
-                value={body}
-                onChange={(e) => setBody(e.target.value)}
-                rows={8}
-                className="font-mono text-sm"
+              <AudienceCard
+                label="Volunteers"
+                description="Roster members with an email address on file"
+                count={volunteerCount}
+                checked={toVolunteers}
+                onToggle={() => setToVolunteers((v) => !v)}
               />
             </div>
+          </div>
 
-            {history.length > 0 && (
-              <details className="rounded-md border border-border bg-secondary/30 px-3 py-2">
-                <summary className="text-xs font-medium text-muted-foreground cursor-pointer list-none flex items-center gap-2">
-                  <Megaphone className="h-3 w-3" /> Send history ({history.length})
-                </summary>
-                <div className="mt-2 space-y-2">
-                  {history.slice(0, 5).map((row) => (
-                    <div key={row.id} className="text-xs text-foreground/80">
-                      <div className="flex items-center justify-between">
-                        <span className="font-medium truncate">{row.subject}</span>
-                        <span className="text-muted-foreground shrink-0 ml-2">
-                          {new Date(row.sent_at).toLocaleDateString()}
-                        </span>
-                      </div>
-                      <div className="text-muted-foreground">
-                        {row.recipient_count} {row.recipient_count === 1 ? 'recipient' : 'recipients'} · {row.audiences.join(' + ')}
-                      </div>
+          <div className="space-y-2">
+            <Label htmlFor="update-subject">Subject</Label>
+            <Input
+              id="update-subject"
+              placeholder="Course change for tomorrow's race"
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+              maxLength={SUBJECT_MAX}
+            />
+            <p className="text-[11px] text-muted-foreground text-right">
+              {subject.length}/{SUBJECT_MAX}
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label htmlFor="update-body">Message</Label>
+              <span className="text-[11px] text-muted-foreground">
+                Supports **bold** and [links](https://…)
+              </span>
+            </div>
+            <Textarea
+              id="update-body"
+              placeholder={`Hi everyone,\n\nQuick update about Saturday's race...`}
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              rows={8}
+              className="font-mono text-sm"
+            />
+          </div>
+
+          {history.length > 0 && (
+            <details className="rounded-md border border-border bg-secondary/30 px-3 py-2">
+              <summary className="text-xs font-medium text-muted-foreground cursor-pointer list-none flex items-center gap-2">
+                <Megaphone className="h-3 w-3" /> Send history ({history.length})
+              </summary>
+              <div className="mt-2 space-y-2">
+                {history.slice(0, 5).map((row) => (
+                  <div key={row.id} className="text-xs text-foreground/80">
+                    <div className="flex items-center justify-between">
+                      <span className="font-medium truncate">{row.subject}</span>
+                      <span className="text-muted-foreground shrink-0 ml-2">
+                        {new Date(row.sent_at).toLocaleDateString()}
+                      </span>
                     </div>
-                  ))}
-                </div>
-              </details>
-            )}
+                    <div className="text-muted-foreground">
+                      {row.recipient_count} {row.recipient_count === 1 ? 'recipient' : 'recipients'} · {row.audiences.join(' + ')}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </details>
+          )}
 
-            <div className="flex justify-between items-center pt-2">
+          <div className="flex justify-between items-center pt-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setStep('preview')}
+              disabled={body.trim().length === 0}
+              className="gap-1.5"
+            >
+              <Eye className="h-3.5 w-3.5" /> Preview
+            </Button>
+            <div className="flex gap-2">
+              <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+                Cancel
+              </Button>
               <Button
                 type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => setStep('preview')}
-                disabled={body.trim().length === 0}
+                onClick={() => setStep('confirm')}
+                disabled={!canCompose}
                 className="gap-1.5"
               >
-                <Eye className="h-3.5 w-3.5" /> Preview
-              </Button>
-              <div className="flex gap-2">
-                <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  onClick={() => setStep('confirm')}
-                  disabled={!canCompose}
-                  className="gap-1.5"
-                >
-                  Review & send <Send className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            </div>
-          </div>
-        ) : step === 'preview' ? (
-          <div className="space-y-4">
-            <div className="rounded-md border border-border bg-white dark:bg-neutral-900 p-4">
-              <div className="text-[11px] text-muted-foreground uppercase tracking-wider mb-1">
-                Update from {eventName}
-              </div>
-              <h3 className="font-display text-lg font-bold mb-3">{subject || 'Subject'}</h3>
-              <div
-                className="prose prose-sm max-w-none"
-                dangerouslySetInnerHTML={{ __html: previewHtml || '<p class="text-muted-foreground">Your message will appear here.</p>' }}
-              />
-            </div>
-            <div className="flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => setStep('compose')} className="gap-1.5">
-                <Edit className="h-3.5 w-3.5" /> Keep editing
-              </Button>
-              <Button onClick={() => setStep('confirm')} disabled={!canCompose} className="gap-1.5">
                 Review & send <Send className="h-3.5 w-3.5" />
               </Button>
             </div>
           </div>
-        ) : (
-          <div className="space-y-4">
-            <div className="rounded-md border border-border bg-muted/30 p-4 space-y-1.5 text-sm">
-              <div className="flex items-start gap-2">
-                <AlertTriangle className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
-                <div className="font-medium">Ready to send</div>
-              </div>
-              <div className="text-foreground/80 pl-6 space-y-1">
-                <div>
-                  <strong>{totalRecipients}</strong> {totalRecipients === 1 ? 'recipient' : 'recipients'} — {[
-                    toSubscribers ? `${subscriberCount ?? 0} subscribers` : null,
-                    toVolunteers ? `${volunteerCount ?? 0} volunteers` : null,
-                  ].filter(Boolean).join(' + ')}
-                </div>
-                <div>Subject: <span className="font-medium">{subject}</span></div>
-                <div className="text-xs text-muted-foreground">
-                  Replies will go to you (the organizer). Sends can't be undone or recalled.
-                </div>
-              </div>
+        </div>
+      ) : step === 'preview' ? (
+        <div className="space-y-4">
+          <div className="rounded-md border border-border bg-white dark:bg-neutral-900 p-4">
+            <div className="text-[11px] text-muted-foreground uppercase tracking-wider mb-1">
+              Update from {eventName}
             </div>
-            <div className="flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => setStep('compose')} disabled={sending} className="gap-1.5">
-                <Edit className="h-3.5 w-3.5" /> Back
-              </Button>
-              <Button onClick={handleSend} disabled={sending || !canCompose} className="gap-1.5">
-                {sending ? 'Sending…' : (<>Send now <Send className="h-3.5 w-3.5" /></>)}
-              </Button>
+            <h3 className="font-display text-lg font-bold mb-3">{subject || 'Subject'}</h3>
+            <div
+              className="prose prose-sm max-w-none"
+              dangerouslySetInnerHTML={{ __html: previewHtml || '<p class="text-muted-foreground">Your message will appear here.</p>' }}
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setStep('compose')} className="gap-1.5">
+              <Edit className="h-3.5 w-3.5" /> Keep editing
+            </Button>
+            <Button onClick={() => setStep('confirm')} disabled={!canCompose} className="gap-1.5">
+              Review & send <Send className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <div className="rounded-md border border-border bg-muted/30 p-4 space-y-1.5 text-sm">
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
+              <div className="font-medium">Ready to send</div>
+            </div>
+            <div className="text-foreground/80 pl-6 space-y-1">
+              <div>
+                <strong>{totalRecipients}</strong> {totalRecipients === 1 ? 'recipient' : 'recipients'} — {[
+                  toSubscribers ? `${subscriberCount ?? 0} subscribers` : null,
+                  toVolunteers ? `${volunteerCount ?? 0} volunteers` : null,
+                ].filter(Boolean).join(' + ')}
+              </div>
+              <div>Subject: <span className="font-medium">{subject}</span></div>
+              <div className="text-xs text-muted-foreground">
+                Replies will go to you (the organizer). Sends can't be undone or recalled.
+              </div>
             </div>
           </div>
-        )}
-      </DialogContent>
-    </Dialog>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setStep('compose')} disabled={sending} className="gap-1.5">
+              <Edit className="h-3.5 w-3.5" /> Back
+            </Button>
+            <Button onClick={handleSend} disabled={sending || !canCompose} className="gap-1.5">
+              {sending ? 'Sending…' : (<>Send now <Send className="h-3.5 w-3.5" /></>)}
+            </Button>
+          </div>
+        </div>
+      )}
+    </FormDialog>
   );
 };
 

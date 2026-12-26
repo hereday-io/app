@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { ChevronRight, Compass, Crown, EyeOff, LayoutDashboard, Radio } from 'lucide-react';
+import TouchDateField from '@/components/TouchDateField';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import BrandingPanel from '@/components/editor/BrandingPanel';
@@ -74,7 +75,7 @@ const MoreSheet = (p: MoreSheetProps) => {
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="touch-event-date">Race day</Label>
-            <Input id="touch-event-date" type="date" className="h-12 text-base md:text-base" value={p.eventDate} onChange={(e) => p.setEventDate(e.target.value)} />
+            <TouchDateField id="touch-event-date" type="date" value={p.eventDate} onChange={p.setEventDate} placeholder="Pick a date" />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="touch-event-city">City</Label>

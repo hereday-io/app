@@ -7,7 +7,9 @@ interface TouchSheetProps {
   onClose: () => void;
   title: string;
   /** Read out by screen readers when the sheet opens. */
-  description?: string;
+  description?: ReactNode;
+  /** Keep the description for screen readers only. */
+  hideDescription?: boolean;
   children: ReactNode;
 }
 
@@ -17,7 +19,7 @@ interface TouchSheetProps {
  * opens over the bottom half of the screen and would cover both the field
  * and its button. Here fields start at the top and the rest scrolls.
  */
-const TouchSheet = ({ open, onClose, title, description, children }: TouchSheetProps) => (
+const TouchSheet = ({ open, onClose, title, description, hideDescription, children }: TouchSheetProps) => (
   <DialogPrimitive.Root open={open} onOpenChange={(v) => !v && onClose()}>
     <DialogPrimitive.Portal>
       <DialogPrimitive.Content
@@ -49,7 +51,7 @@ const TouchSheet = ({ open, onClose, title, description, children }: TouchSheetP
             style={{ paddingBottom: 'calc(2rem + env(safe-area-inset-bottom, 0px))' }}
           >
             {description && (
-              <DialogPrimitive.Description className="mb-5 text-[15px] leading-relaxed text-muted-foreground">
+              <DialogPrimitive.Description className={hideDescription ? 'sr-only' : 'mb-5 text-[15px] leading-relaxed text-muted-foreground'}>
                 {description}
               </DialogPrimitive.Description>
             )}

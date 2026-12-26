@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { Check, Copy, Link2, Loader2, Radio, Trash2 } from 'lucide-react';
-import {
-  Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
-} from '@/components/ui/dialog';
+import FormDialog from '@/components/FormDialog';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
@@ -147,92 +145,84 @@ const StatusTokenDialog = ({ open, onOpenChange, eventId, userId }: StatusTokenD
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Radio className="h-5 w-5 text-primary" />
-            Volunteer status link
-          </DialogTitle>
-          <DialogDescription>
-            Share this link with volunteers stationed at your aid stations, parking,
-            and other markers. They'll mark each one Open / Low / Closed from
-            their phone — updates reach runners and spectators in real time.
-          </DialogDescription>
-        </DialogHeader>
-
-        {loading ? (
-          <div className="py-10 flex items-center justify-center">
-            <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-          </div>
-        ) : activeToken ? (
-          <div className="space-y-4">
-            <div className="flex gap-4">
-              <div className="shrink-0 h-24 w-24 rounded-md bg-white p-1.5 flex items-center justify-center border border-border/60">
-                {qrDataUrl ? (
-                  <img src={qrDataUrl} alt="Volunteer link QR code" className="h-full w-full" />
-                ) : (
-                  <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-                )}
-              </div>
-              <div className="flex-1 min-w-0 space-y-2">
-                <div className="flex items-center gap-1.5 rounded-md border border-border bg-muted/40 px-2 py-1.5">
-                  <Link2 className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                  <input
-                    readOnly
-                    value={statusUrl}
-                    onFocus={(e) => e.target.select()}
-                    className="bg-transparent flex-1 min-w-0 text-xs font-mono text-foreground outline-none"
-                  />
-                  <button
-                    onClick={handleCopy}
-                    aria-label="Copy volunteer link"
-                    className="text-muted-foreground hover:text-foreground shrink-0"
-                    title="Copy link"
-                  >
-                    {copied
-                      ? <Check className="h-3.5 w-3.5 text-green-500" />
-                      : <Copy className="h-3.5 w-3.5" />
-                    }
-                  </button>
-                </div>
-                <p className="text-[11px] text-muted-foreground leading-snug">
-                  Anyone with this link can update any marker's status on this event.
-                  Revoke and regenerate if the link leaks.
-                </p>
-              </div>
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Volunteer status link"
+      icon={<Radio className="h-5 w-5 text-primary" />}
+      description="Share this link with volunteers stationed at your aid stations, parking, and other markers. They'll mark each one Open / Low / Closed from their phone — updates reach runners and spectators in real time."
+    >
+      {loading ? (
+        <div className="py-10 flex items-center justify-center">
+          <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+        </div>
+      ) : activeToken ? (
+        <div className="space-y-4">
+          <div className="flex gap-4">
+            <div className="shrink-0 h-24 w-24 rounded-md bg-white p-1.5 flex items-center justify-center border border-border/60">
+              {qrDataUrl ? (
+                <img src={qrDataUrl} alt="Volunteer link QR code" className="h-full w-full" />
+              ) : (
+                <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+              )}
             </div>
-
-            <div className="flex justify-end">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleRevoke}
-                disabled={revoking}
-                className="text-destructive hover:text-destructive hover:bg-destructive/10"
-              >
-                {revoking ? (
-                  <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
-                ) : (
-                  <Trash2 className="h-3.5 w-3.5 mr-1.5" />
-                )}
-                Revoke link
-              </Button>
+            <div className="flex-1 min-w-0 space-y-2">
+              <div className="flex items-center gap-1.5 rounded-md border border-border bg-muted/40 px-2 py-1.5">
+                <Link2 className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                <input
+                  readOnly
+                  value={statusUrl}
+                  onFocus={(e) => e.target.select()}
+                  className="bg-transparent flex-1 min-w-0 text-xs font-mono text-foreground outline-none"
+                />
+                <button
+                  onClick={handleCopy}
+                  aria-label="Copy volunteer link"
+                  className="-m-2 p-2 text-muted-foreground hover:text-foreground shrink-0"
+                  title="Copy link"
+                >
+                  {copied
+                    ? <Check className="h-3.5 w-3.5 text-green-500" />
+                    : <Copy className="h-3.5 w-3.5" />
+                  }
+                </button>
+              </div>
+              <p className="text-[11px] text-muted-foreground leading-snug">
+                Anyone with this link can update any marker's status on this event.
+                Revoke and regenerate if the link leaks.
+              </p>
             </div>
           </div>
-        ) : (
-          <div className="py-6 text-center space-y-4">
-            <p className="text-sm text-muted-foreground">
-              No active volunteer link for this event yet.
-            </p>
-            <Button onClick={handleGenerate} disabled={generating}>
-              {generating && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-              Generate volunteer link
+
+          <div className="flex justify-end">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleRevoke}
+              disabled={revoking}
+              className="text-destructive hover:text-destructive hover:bg-destructive/10"
+            >
+              {revoking ? (
+                <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+              ) : (
+                <Trash2 className="h-3.5 w-3.5 mr-1.5" />
+              )}
+              Revoke link
             </Button>
           </div>
-        )}
-      </DialogContent>
-    </Dialog>
+        </div>
+      ) : (
+        <div className="py-6 text-center space-y-4">
+          <p className="text-sm text-muted-foreground">
+            No active volunteer link for this event yet.
+          </p>
+          <Button onClick={handleGenerate} disabled={generating}>
+            {generating && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+            Generate volunteer link
+          </Button>
+        </div>
+      )}
+    </FormDialog>
   );
 };
 
