@@ -17,6 +17,7 @@ import PublicMapToolbar from '@/components/public/PublicMapToolbar';
 import MapBottomSheet from '@/components/map/MapBottomSheet';
 import PoiReadonlyPopover from '@/components/public/PoiReadonlyPopover';
 import MadeWithHeredayBadge from '@/components/public/MadeWithHeredayBadge';
+import MakeYourOwnMap from '@/components/public/MakeYourOwnMap';
 import SubscribeButton from '@/components/public/SubscribeButton';
 import PublicShareButton from '@/components/public/PublicShareButton';
 import TrackMeButton from '@/components/public/TrackMeButton';
@@ -631,7 +632,7 @@ const PublicEventView = ({ event, mode, onSwitchMode, showModeHint = false, onMo
       <div className="absolute left-3 right-3 z-30 flex items-center justify-between" style={{ top: 'max(0.75rem, env(safe-area-inset-top))' }}>
         {/* Left group: updates + share. No back button: visitors arrive
             from a shared link or QR code, and "back" only ever led to
-            Hereday's marketing page. */}
+            Hereday's marketing page. The sample has MakeYourOwnMap below. */}
         <div className="flex items-center gap-2">
           {/* The sample's race doesn't exist, so it doesn't collect emails. */}
           {!isSampleEvent(event.id) && (
@@ -761,7 +762,7 @@ const PublicEventView = ({ event, mode, onSwitchMode, showModeHint = false, onMo
           eventStartTime={event.start_time}
           eventLocation={event.city}
           registrationUrl={event.registration_url}
-          badge={!isPro ? <MadeWithHeredayBadge /> : undefined}
+          badge={isSampleEvent(event.id) ? <MakeYourOwnMap /> : !isPro ? <MadeWithHeredayBadge /> : undefined}
           onZoomIn={handleZoomIn}
           onZoomOut={handleZoomOut}
           viewMode={mode}

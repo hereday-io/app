@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { useSeoMeta } from '@/hooks/useSeoMeta';
 import { FREE_LIMITS, PRO_PRICE } from '@/lib/plans';
 
-const LAST_UPDATED = 'April 17, 2026';
+const LAST_UPDATED = 'December 26, 2026';
 
 const GettingStarted = () => {
   useSeoMeta({
@@ -43,46 +43,57 @@ const GettingStarted = () => {
           How to Create an Event Map in 5 Minutes
         </h1>
         <p className="text-base text-muted-foreground mb-10">
-          Go from signup to a live event page in under five minutes. No credit card needed.
+          Go from signup to a live event page in under five minutes, on your phone or your
+          computer. No credit card needed.
         </p>
 
         <div className="space-y-10">
           <Step number={1} title="Create your account">
             <p>
               <Link to="/signup" className="text-primary hover:underline font-medium">Sign up</Link>{' '}
-              with Google (one click) or your email and a password. You can start building your
-              map right away.
+              with Google or your email and a password. You can start building your map right away.
             </p>
           </Step>
 
           <Step number={2} title="Create your first event">
             <p>
-              From your dashboard, click <strong>+ New Event</strong>. Give it a name, set the
-              date and city, and you're in the route editor. That's it — no templates, no
-              wizards, no ten-field form.
+              Give your event a name, add the date and city if you have them, and you're in the
+              route editor. That's it — no templates, no wizards, no ten-field form. For your next
+              event, press <strong>New event</strong> on your dashboard.
             </p>
           </Step>
 
           <Step number={3} title="Draw your route">
             <p>
-              Click the map to place points. Hereday snaps them to real roads automatically
-              using turn-by-turn routing. Keep clicking to extend the course, then either{' '}
-              <strong>double-click</strong> or hit the <strong>Finish route</strong> button
-              (appears after 3 points) to close it out.
+              Find where your race starts, then place a point at each turn. Hereday follows the
+              real roads between them automatically.
             </p>
+            <ul className="list-disc pl-5 space-y-1.5 mt-2">
+              <li>
+                <strong>On a phone or tablet</strong>: move the map until the <strong>+</strong> in
+                the middle is on the spot, then tap <strong>Add point</strong>. Tap{' '}
+                <strong>Finish</strong> when the course is done.
+              </li>
+              <li>
+                <strong>On a computer</strong>: click the map to place each point. Double-click or
+                hit <strong>Finish route</strong> (appears after 3 points) to close it out.
+              </li>
+            </ul>
             <p className="mt-2">
-              Running a multi-course event (5K / 10K / half)? Add another route from the
-              sidebar — each one gets its own color and legend entry.
+              Already have the course as a GPX file? Import it instead. Running a multi-course
+              event (5K / 10K / half)? Add a route for each distance, and each one gets its own
+              color and legend entry.
             </p>
           </Step>
 
           <Step number={4} title="Drop markers">
             <p>
-              Switch to the marker tool and pick a category — <strong>aid station</strong>,{' '}
-              <strong>water</strong>, <strong>medical</strong>, <strong>restroom</strong>,{' '}
-              <strong>parking</strong>, <strong>registration</strong>, <strong>start</strong>,{' '}
-              or <strong>finish</strong>. Click the map to place it, then name it and add an
-              optional description. Markers cluster when zoomed out so your map stays clean.
+              Pick a category — <strong>aid station</strong>, <strong>water</strong>,{' '}
+              <strong>medical</strong>, <strong>restroom</strong>, <strong>parking</strong>,{' '}
+              <strong>registration</strong> and more — and place it on the map the same way you
+              placed your points. Then open it to give it a name and an optional description.
+              Start and finish markers are added for you when you finish the course. Markers
+              cluster when zoomed out so your map stays clean.
             </p>
             <Callout>
               <strong>Free tier:</strong> up to {FREE_LIMITS.routes} routes and {FREE_LIMITS.markers} markers per event. That covers a
@@ -91,18 +102,7 @@ const GettingStarted = () => {
             </Callout>
           </Step>
 
-          <Step number={5} title="Preview your public page">
-            <p>
-              Click <strong>Preview</strong> in the editor toolbar to see exactly what
-              participants and spectators will see. The public page has two modes:
-            </p>
-            <ul className="list-disc pl-5 space-y-1.5 mt-2">
-              <li><strong>Runner view</strong> — turn-by-turn with elevation profile and distance markers</li>
-              <li><strong>Spectator view</strong> — bird's-eye overview with all routes and markers</li>
-            </ul>
-          </Step>
-
-          <Step number={6} title="Publish">
+          <Step number={5} title="Publish">
             <p>
               Hit <strong>Publish</strong> in the editor or from your dashboard. Your event
               gets a permanent shareable URL at <code className="text-xs bg-muted px-1.5 py-0.5 rounded">hereday.io/event/your-event-name</code>.
@@ -111,13 +111,28 @@ const GettingStarted = () => {
             </p>
           </Step>
 
-          <Step number={7} title="Share with participants">
-            <p>From your dashboard, click the <strong>⋮ menu</strong> on your event card:</p>
+          <Step number={6} title="See what your runners see">
+            <p>
+              Choose <strong>Preview public page</strong> once you've published to open the page
+              participants and spectators get. It has two modes:
+            </p>
             <ul className="list-disc pl-5 space-y-1.5 mt-2">
-              <li><strong>Copy share link</strong> — paste into email, social media, or your race registration page</li>
-              <li><strong>QR code</strong> — download a print-ready QR that links to your event page (great for race-day signage and printed race bibs)</li>
-              <li><strong>Race-day checklist</strong> — download a printable PDF with your course, markers, QR code, and organizer contact info to hand volunteers on race morning</li>
+              <li><strong>Runner view</strong> — the full course with elevation profile and mile markers</li>
+              <li><strong>Spectator view</strong> — bird's-eye overview with all routes and markers</li>
             </ul>
+          </Step>
+
+          <Step number={7} title="Share with participants">
+            <p>Hit <strong>Share</strong> in the editor for:</p>
+            <ul className="list-disc pl-5 space-y-1.5 mt-2">
+              <li><strong>Your link</strong> — paste into email, social media, or your race registration page</li>
+              <li><strong>QR code</strong> — download a print-ready QR that links to your event page (great for race-day signage and printed race bibs)</li>
+            </ul>
+            <p className="mt-2">
+              On your dashboard, the <strong>⋮ menu</strong> on your event card also has the{' '}
+              <strong>race-day checklist</strong> — a printable PDF with your course, markers, QR
+              code, and organizer contact info to hand volunteers on race morning.
+            </p>
           </Step>
         </div>
 

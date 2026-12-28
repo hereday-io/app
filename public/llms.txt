@@ -6,7 +6,8 @@ Hereday is built for organizers of 5K and 10K races, half and full marathons, cy
 
 ## What it does
 
-- Course drawing: click to place points and the route snaps to real roads (Mapbox turn-by-turn routing), or draw freehand. Multiple routes per event (e.g. 5K, 10K and half on the same morning), each with its own color and legend entry.
+- Editor: runs in the browser on phones, tablets and computers, with nothing to install.
+- Course drawing: place points and the route snaps to real roads (Mapbox turn-by-turn routing), or draw freehand. Multiple routes per event (e.g. 5K, 10K and half on the same morning), each with its own color and legend entry.
 - Markers: aid station, water, medical, restroom, parking, registration, start and finish. Markers cluster when zoomed out.
 - Public event page: one permanent link at hereday.io/event/<event-name>, with a runner view (course, elevation profile, distance markers) and a spectator view (overview of all routes and markers). Edits go live instantly on the same link.
 - Elevation profiles, plus a weather forecast that appears automatically as the event approaches.

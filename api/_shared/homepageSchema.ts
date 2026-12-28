@@ -42,7 +42,7 @@ export const HOMEPAGE_FAQS: Faq[] = [
   },
   {
     q: 'Do my participants need to download anything?',
-    a: "No. Hereday is entirely web-based — the editor and the public page both work in a browser. Participants and spectators don't need to install anything either.",
+    a: "No. Hereday is entirely web-based — the editor and the public page both work in a browser, on a phone or a computer. Participants and spectators don't need to install anything either.",
   },
   {
     q: 'Can I edit an event after publishing?',

@@ -184,7 +184,7 @@ const MapBottomSheet = ({
   return (
     <div className="absolute bottom-0 left-0 right-0 z-20 pointer-events-none px-3 pb-3 pb-safe">
       {/* Controls row: badge (left) · attribution + zoom (right) */}
-      <div className="flex items-end justify-between mb-2 px-0.5">
+      <div className="flex items-end justify-between gap-2 mb-2 px-0.5">
         <div className="pointer-events-auto">
           {badge}
         </div>
